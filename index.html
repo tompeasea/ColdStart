@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory Restoration (working title)</title>
+<style>
+  :root {
+    --concrete: #262a29; --panel: #323836; --edge: #444c49; --bone: #e9e3d3;
+    --dim: #9aa39e; --amber: #e3a72f; --rust: #b5532b; --verdigris: #5fa393; --radius: 3px;
+    --c-scrap: #c4bda9; --c-fuel: #8fcf6a; --c-parts: #d98c4f; --c-power: #f2c84b; --c-cpu: #7fb7e6;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--concrete); }
+  body {
+    margin: 0; color: var(--bone);
+    font-family: Bahnschrift, "Segoe UI", "Arial Narrow", system-ui, sans-serif;
+    font-size: 17px; line-height: 1.45;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .ic { width: 1.1em; height: 1.1em; vertical-align: -.17em; fill: currentColor; }
+
+  #bar {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center;
+    padding: .8rem 1.25rem; background: #1d2020; border-bottom: 2px solid var(--edge);
+  }
+  .res { display: flex; align-items: center; gap: .5rem; }
+  .res > .ic { width: 1.35rem; height: 1.35rem; }
+  .res .val { font-size: 1.3rem; font-weight: 600; }
+  .res .val.full { color: var(--amber); }
+  .r-scrap > .ic { color: var(--c-scrap); } .r-fuel > .ic { color: var(--c-fuel); }
+  .r-parts > .ic { color: var(--c-parts); } .r-power > .ic { color: var(--c-power); } .r-cpu > .ic { color: var(--c-cpu); }
+  .r-sand > .ic { color: #d9c27a; } .r-silicon > .ic { color: #9fb3c8; } .r-oxygen > .ic { color: #8fd3e8; }
+  .r-dirty > .ic { color: #a68b5b; } .r-clean > .ic { color: #5fb8e0; } .r-hydrogen > .ic { color: #c9a0e8; }
+  .r-copper > .ic { color: #e0765a; } .r-circuits > .ic { color: #6ed3a3; }
+  .r-nitrogen > .ic { color: #7fb8b0; } .r-ammonia > .ic { color: #e08fb0; }
+  .stores { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: .1rem 0 .8rem; }
+  .cost { color: #1d2020; }
+  .cost.miss { color: #a1230f; }
+  button:disabled .cost { color: var(--bone); }
+  button:disabled .cost.miss { color: #ff7a5c; }
+  button.upg.miss { color: #ff7a5c; border-color: #7a3a2c; }
+  .upg .cost { color: var(--bone); }
+  .upg .cost.miss { color: #ff7a5c; }
+  .upg:not(:disabled):hover .cost { color: #1d2020; }
+  .bay.warn { border-left-color: var(--rust) !important; }
+  .bay.warn h2::before { content: "\25CF "; color: #e0654a; }
+
+  .bay.cleared { padding-top: .6rem; padding-bottom: .7rem; opacity: .62; transition: opacity .3s ease; }
+  .bay.cleared:hover, .bay.cleared.warn { opacity: 1; }
+  .bay.cleared, .bay.expanded { order: 100; }
+  .bay.cleared h2 { font-size: 1.05rem; }
+  .story {
+    margin: .2rem 0 .9rem; padding: .7rem .9rem; border-left: 3px solid var(--dim); background: rgba(0,0,0,.18);
+    color: var(--bone); font-style: italic; cursor: pointer; max-height: 24rem; overflow: hidden;
+    transition: opacity .6s ease, max-height .6s ease, margin .6s ease, padding .6s ease; animation: noteIn .8s ease;
+  }
+  .story:hover { background: rgba(0,0,0,.28); }
+  .story .from { display: block; font-style: normal; font-size: .8rem; color: var(--dim); margin-bottom: .25rem; }
+  .story .dismiss { display: block; font-style: normal; font-size: .75rem; color: var(--dim); margin-top: .4rem; opacity: .7; }
+  .story.fading { opacity: 0; max-height: 0; margin: 0; padding-top: 0; padding-bottom: 0; }
+  @keyframes noteIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .bay.cleared h2 { margin: 0; }
+  .bay.cleared h2, .bay.expanded h2 { cursor: pointer; }
+  .bay.cleared h2::after { content: " (" attr(data-tag) ")"; color: var(--verdigris); font-weight: 400; font-size: .95rem; }
+  .bay.expanded h2::after { content: " (click to close)"; color: var(--dim); font-weight: 400; font-size: .9rem; }
+  .bay.cleared > :not(h2):not(.stores):not([id$="open"]):not(.story) { display: none !important; }
+  .bay.cleared > [id$="open"] > :not(.stores) { display: none !important; }
+  .bay.cleared .stores { margin: .5rem 0 0; }
+  .r-alloy > .ic { color: #b7c4cf; } .r-glass > .ic { color: #a8e0e8; } .r-cryo > .ic { color: #8fb8ff; }
+  .goal { max-width: 640px; margin: .75rem auto 0; padding: 0 1.25rem; color: var(--dim); font-size: .95rem; }
+  .goal b { color: var(--amber); font-weight: 600; }
+  #banner { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 20; padding: 1rem 2rem; text-align: center;
+    background: rgba(29,32,32,.94); border: 1px solid var(--amber); border-radius: 3px; font-size: 1.6rem; opacity: 0; pointer-events: none; transition: opacity 1s ease; }
+  #banner.show { opacity: 1; }
+  #banner small { display: block; color: var(--dim); font-size: .9rem; margin-top: .25rem; }
+  #stockBtn { margin-left: auto; }
+  .upg {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .5rem; font: inherit; font-size: .85rem;
+    color: var(--bone); background: transparent; border: 1px solid var(--amber); border-radius: var(--radius); cursor: pointer;
+  }
+  .upg .ic { width: 1em; height: 1em; }
+  .upg:disabled { border-color: var(--edge); color: var(--dim); cursor: not-allowed; }
+  .upg:not(:disabled):hover { background: var(--amber); color: #1d2020; }
+  #cheat {
+    margin-left: 0; font: inherit; font-size: .9rem; color: var(--dim);
+    background: #1d2020; border: 1px dashed var(--edge); border-radius: var(--radius); padding: .25rem .4rem; cursor: pointer;
+  }
+
+  main { max-width: 640px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; display: grid; gap: 1rem; }
+
+  .bay { background: var(--panel); border-left: 6px solid var(--rust); border-radius: var(--radius); padding: 1rem 1.25rem 1.25rem; }
+  .bay.open { border-left-color: var(--amber); }
+  .bay.done { border-left-color: var(--verdigris); }
+  .bay h2 { margin: 0 0 .25rem; font-size: 1.35rem; font-weight: 600; }
+  .bay p { margin: 0 0 .9rem; color: var(--dim); max-width: 60ch; }
+  .bay.sealed h2 { color: var(--dim); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .unit { border-top: 1px solid var(--edge); padding-top: .9rem; margin-top: .9rem; }
+  .unit:first-child { margin-top: 0; }
+  .unit b { font-weight: 600; }
+  .status-broken { color: var(--rust); }
+  .status-ok { color: var(--verdigris); }
+  .status-warn { color: var(--amber); }
+  .burn { height: 10px; margin-top: .7rem; background: #1d2020; border-radius: 2px; overflow: hidden; }
+  .burn > div { height: 100%; width: 0; background: repeating-linear-gradient(-45deg, var(--amber) 0 10px, #b88620 10px 20px); }
+  .botrow { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-top: .6rem; color: var(--dim); font-size: .95rem; }
+
+  button.act, button.mini {
+    font: inherit; font-weight: 600; color: #1d2020; background: var(--amber);
+    border: 0; border-radius: var(--radius); padding: .55rem 1rem; cursor: pointer;
+  }
+  button.mini { padding: .25rem .6rem; font-size: .9rem; }
+  button.act:disabled, button.mini:disabled { background: var(--edge); color: var(--dim); cursor: not-allowed; }
+  button.act:not(:disabled):hover, button.mini:not(:disabled):hover { filter: brightness(1.1); }
+
+  button.hold {
+    position: relative; overflow: hidden; width: 100%; height: 4.2rem;
+    font: inherit; font-size: 1.15rem; font-weight: 600; color: var(--bone);
+    background: #1d2020; border: 2px solid var(--amber); border-radius: var(--radius);
+    cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  button.hold .fill {
+    position: absolute; inset: 0 auto 0 0; width: 0;
+    background: repeating-linear-gradient(-45deg, var(--amber) 0 14px, #b88620 14px 28px); opacity: .85;
+  }
+  button.hold .txt { position: relative; text-shadow: 0 1px 3px #000; }
+  button:focus-visible, select:focus-visible { outline: 3px solid var(--verdigris); outline-offset: 2px; }
+  button.hold.blocked { border-color: var(--edge); color: var(--dim); cursor: not-allowed; }
+
+  footer { text-align: center; color: var(--dim); font-size: .85rem; }
+  footer button { font: inherit; color: var(--dim); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- Icon set: edit or replace these shapes to restyle the icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-scrap" viewBox="0 0 24 24"><path d="M2 18l4-10 5 3 3-7 8 14-3 3H5z"/></symbol>
+  <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M9 2h6v3H9zM8 7h8v15H8z"/><path d="M10 10h4v2h-4zM10 14h4v2h-4z" fill="#262a29"/></symbol>
+  <symbol id="i-parts" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="3.1 3.1"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 10-13h-6z"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke="currentColor" stroke-width="2" fill="none"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><path d="M11 2h2v3h-2zM5 6h14v12H5zM3 10h2v4H3zM19 10h2v4h-2z"/><path d="M8 10h3v3H8zM13 10h3v3h-3z" fill="#262a29"/></symbol>
+  <symbol id="i-sand" viewBox="0 0 24 24"><path d="M2 20l7-10 4 5 3-4 6 9z"/></symbol>
+  <symbol id="i-silicon" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 7l4.5 2.5v5L12 17l-4.5-2.5v-5z" fill="#262a29"/></symbol>
+  <symbol id="i-oxygen" viewBox="0 0 24 24"><circle cx="9" cy="15" r="6"/><circle cx="17" cy="7" r="4"/></symbol>
+  <symbol id="i-dirty" viewBox="0 0 24 24"><path d="M12 2C8 8 5 11 5 15a7 7 0 0014 0c0-4-3-7-7-13z"/></symbol>
+  <symbol id="i-clean" viewBox="0 0 24 24"><path d="M12 2C8 8 5 11 5 15a7 7 0 0014 0c0-4-3-7-7-13z"/><path d="M9 15a3 3 0 003 3" stroke="#262a29" stroke-width="2" fill="none"/></symbol>
+  <symbol id="i-hydrogen" viewBox="0 0 24 24"><circle cx="7" cy="12" r="4.5"/><circle cx="17" cy="12" r="4.5"/><rect x="9" y="11" width="6" height="2"/></symbol>
+  <symbol id="i-copper" viewBox="0 0 24 24"><path d="M3 18l3-9h12l3 9z"/></symbol>
+  <symbol id="i-circuits" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h5v4h5M7 16h3M14 16h3" stroke="#262a29" stroke-width="2" fill="none"/></symbol>
+  <symbol id="i-nitrogen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 3a9 9 0 100 18 9 9 0 000-18zm0 4.5a4.5 4.5 0 110 9 4.5 4.5 0 010-9z"/></symbol>
+  <symbol id="i-ammonia" viewBox="0 0 24 24"><path d="M9 2h6v2h-1v5l5 10a2 2 0 01-2 3H7a2 2 0 01-2-3l5-10V4H9z"/></symbol>
+  <symbol id="i-alloy" viewBox="0 0 24 24"><path d="M4 8h16l-2 10H6z"/><path d="M8 11h8" stroke="#262a29" stroke-width="2" fill="none"/></symbol>
+  <symbol id="i-glass" viewBox="0 0 24 24"><path d="M12 3l8 9-8 9-8-9z"/><path d="M12 7l4 5-4 5-4-5z" fill="#262a29"/></symbol>
+  <symbol id="i-cryo" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" stroke="currentColor" stroke-width="2.4" fill="none"/></symbol>
+</svg>
+
+<header id="bar">
+  <div class="res r-power" id="powerRes" title="Power used / produced" hidden><svg class="ic"><use href="#i-power"/></svg><span class="val num" id="powerVal"></span></div>
+  <div class="res r-cpu" id="cpuRes" title="Bots deployed / CPU available" hidden><svg class="ic"><use href="#i-cpu"/></svg><span class="val num" id="cpuVal"></span></div>
+  <div class="res" id="heatRes" hidden><span class="val num" id="heatVal" style="font-size:1rem"></span></div>
+  <div class="res" id="coolRes" hidden><span class="val num" id="coolVal" style="font-size:1rem"></span></div>
+  <div class="res" id="battRes" hidden><span class="val num" id="battVal" style="font-size:1rem"></span></div>
+  <button class="upg" id="stockBtn">Stockpile</button>
+  <button class="upg" id="upBtn" hidden>Upgrades</button>
+  <select id="cheat" aria-label="Cheat menu (testing only)">
+    <option value="">Cheats (testing)</option>
+    <option value="fill">Fill all storage</option>
+    <option value="levels">Buy 5 levels of every storage</option>
+    <option value="maxstore">Max all storage (level 20)</option>
+    <option value="unlock">Unlock all rooms</option>
+    <option value="act3">Jump to Act 3 (Acts 1 and 2 done, stores full)</option>
+  </select>
+</header>
+
+<div id="banner"></div>
+<div id="goal" class="goal"></div>
+
+<main>
+  <section class="bay open" id="stockPanel" hidden>
+    <h2>Stockpile</h2>
+    <div class="stores" id="stockList"></div>
+  </section>
+
+  <section class="bay open" id="upPanel" hidden>
+    <h2>Upgrades</h2>
+    <p>Improve what you have restored.</p>
+    <div id="upList"></div>
+  </section>
+
+  <section class="bay open" id="s1">
+    <h2>Scrapyard</h2>
+    <div class="stores" data-stores="scrap"></div>
+    <p>Twisted metal, buried in ash. Anything still solid is worth keeping.</p>
+    <button class="hold" id="scrapBtn"><span class="fill"></span><span class="txt">Hold to collect scrap</span></button>
+    <div id="botrow-yard" hidden></div>
+  </section>
+
+  <section class="bay sealed" id="s14">
+    <h2>Collapsed hangar</h2>
+    <div id="s14locked"><p>Sealed. Put a bot on the scrapyard and the way past the fence opens.</p></div>
+    <div id="s14open" hidden>
+      <div class="stores" data-stores="scrap"></div>
+      <p id="hangarText"></p>
+      <button class="hold" id="hangarBtn"><span class="fill"></span><span class="txt">Hold to collect scrap</span></button>
+      <div id="botrow-hangar" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s2">
+    <h2>Power plant</h2>
+    <div id="s2locked">
+      <p>The doors are rusted shut. Clear them with scrap.</p>
+      <button class="act" id="unlockPower"></button>
+    </div>
+    <div id="s2open" hidden>
+      <p>Cold turbines and dead panels. Repair a generator, then feed it fuel rods.</p>
+      <div id="gens"></div>
+      <div class="unit" id="megaLine" hidden><b>Mega generator</b> <span id="megaStat"></span></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s15">
+    <h2>Solar field</h2>
+    <div id="s15locked"><p>Sealed. Something glints beyond the ridge.</p></div>
+    <div id="s15open" hidden>
+      <p>Rows of cracked panels face a pale sun. Every repaired panel gives 1 GW with no fuel, so the lights never fully die.</p>
+      <div id="solars"></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s3">
+    <h2>Fuel depot</h2>
+    <div id="s3locked"><p>Sealed. Repair the first generator to open it.</p></div>
+    <div id="s3open" hidden>
+      <div class="stores" data-stores="fuel"></div>
+      <p>Spent fuel rods still lie in the racks. Some are usable.</p>
+      <button class="hold" id="fuelBtn"><span class="fill"></span><span class="txt">Hold to collect fuel rod</span></button>
+      <div id="botrow-fuel" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s4">
+    <h2>Machine room</h2>
+    <div id="s4locked"><p>Sealed. Put fuel in the first generator to power it.</p></div>
+    <div id="s4open" hidden>
+      <div class="stores" data-stores="parts"></div>
+      <p>The press still works. Melt scrap down into plates and fittings.</p>
+      <div class="row"><span id="pressStatus"></span><button class="act" id="makePart"></button></div>
+      <div class="burn"><div id="pressBar"></div></div>
+      <div id="botrow-press" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s5">
+    <h2>Server farm</h2>
+    <div id="s5locked"><p>Sealed. Produce 1 GW of power to open it.</p></div>
+    <div id="s5open" hidden>
+      <p>Racks of dead machines stand in cold rows. Each repaired server draws 2 GW and gives 1 GHz.</p>
+      <div id="servers"></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s6">
+    <h2>Bot factory</h2>
+    <div id="s6locked"><p>Sealed. Get a server running (it needs 2 GW) to wake the assembly line.</p></div>
+    <div id="s6open" hidden>
+      <p>Idle assembly arms. Each bot needs 1 GHz to run, so you will need more servers. Build up to 10 and put one on each job: gathering in the yards and ruins, or running a machine.</p>
+      <div class="row"><span id="botStatus"></span><button class="act" id="buildBot"></button></div>
+      <div class="burn"><div id="botBar"></div></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s7">
+    <h2>Dust flats</h2>
+    <div id="s7locked"><p>Sealed. Deploy 2 bots to clear the way.</p></div>
+    <div id="s7open" hidden>
+      <div class="stores" data-stores="sand"></div>
+      <p>Wind-polished quartz sand drifts in banks. It will make good silicon.</p>
+      <button class="hold" id="sandBtn"><span class="fill"></span><span class="txt">Hold to collect sand</span></button>
+      <div id="botrow-sand" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s8">
+    <h2>Silicon refinery</h2>
+    <div id="s8locked"><p>Sealed. Bring it some sand.</p></div>
+    <div id="s8open" hidden>
+      <div class="stores" data-stores="silicon"></div>
+      <p>A cracked furnace and a clean-room line. Melt sand down into silicon.</p>
+      <div class="row"><span id="refStatus"></span><button class="act" id="makeSi"></button></div>
+      <div class="burn"><div id="refBar"></div></div>
+      <div id="botrow-refine" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s9">
+    <h2>Biosphere</h2>
+    <div id="s9locked"><p>Sealed. Its glass needs silicon to repair.</p></div>
+    <div id="s9open" hidden>
+      <div class="stores" data-stores="oxygen"></div>
+      <p>A cracked dome over dead soil. Repair it, then plant it out. Plants make oxygen.</p>
+      <div class="unit"><div class="row">
+        <div><b>Garden dome</b><br><span id="domeStatus"></span></div>
+        <button class="act" id="repDome"></button>
+      </div></div>
+      <div class="unit" id="planterUnit"><div class="row">
+        <div><b>Moss beds</b><br><span id="plStatus"></span></div>
+        <button class="act" id="buildPlanter"></button>
+      </div></div>
+      <p style="margin:.9rem 0 0" id="o2rate"></p>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s10">
+    <h2>Pump room</h2>
+    <div id="s10locked"><p>Sealed. The plants will need water. Repair the garden dome first.</p></div>
+    <div id="s10open" hidden>
+      <div class="stores" data-stores="dirty,clean"></div>
+      <p>A deep well, old pumps and a row of settling tanks. The water comes up thick with silt. Filters need a little sand to keep them working: 1 sand per 20 clean water.</p>
+      <div class="unit"><div class="row">
+        <div><b>Pump</b><br><span id="pumpStatus"></span></div>
+        <button class="act" id="repPump"></button>
+      </div></div>
+      <div class="unit"><div class="row">
+        <div><b>Filter</b><br><span id="filterStatus"></span></div>
+        <button class="act" id="repFilter"></button>
+      </div></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s11">
+    <h2>Electrolysis plant</h2>
+    <div id="s11locked"><p>Sealed. It needs clean water.</p></div>
+    <div id="s11open" hidden>
+      <div class="stores" data-stores="hydrogen"></div>
+      <p>Banks of cells and busbars. Split clean water into hydrogen and oxygen.</p>
+      <div class="row"><span id="elecStatus"></span><button class="act" id="splitWater"></button></div>
+      <div class="burn"><div id="elecBar"></div></div>
+      <div id="botrow-elec" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s12">
+    <h2>Cable ruins</h2>
+    <div id="s12locked"><p>Sealed. Once you have some silicon, the old cable trunks are worth a look.</p></div>
+    <div id="s12open" hidden>
+      <div class="stores" data-stores="copper"></div>
+      <p>Fallen trunking and burnt-out switchgear. The copper inside is still good.</p>
+      <button class="hold" id="cuBtn"><span class="fill"></span><span class="txt">Hold to strip copper</span></button>
+      <div id="botrow-copper" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s13">
+    <h2>Electronics lab</h2>
+    <div id="s13locked"><p>Sealed. It needs copper.</p></div>
+    <div id="s13open" hidden>
+      <div class="stores" data-stores="circuits"></div>
+      <p>Soldering benches and a working oven. Fuse silicon, copper and metal into circuits.</p>
+      <div class="row"><span id="labStatus"></span><button class="act" id="makeCircuit"></button></div>
+      <div class="burn"><div id="labBar"></div></div>
+      <div id="botrow-lab" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s16">
+    <h2>Fuel synthesizer</h2>
+    <div id="s16locked"><p>Sealed. It needs hydrogen.</p></div>
+    <div id="s16open" hidden>
+      <div class="stores" data-stores="hydrogen,fuel"></div>
+      <p>Compressors and a reactor vessel. Once repaired it runs on its own: 2 hydrogen into 1 fuel rod every 8 seconds, drawing 1 GW.</p>
+      <div class="row"><span id="synthStatus"></span><button class="act" id="repSynth"></button></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s17">
+    <h2>Compressor hall</h2>
+    <div id="s17locked"><p>Sealed. Bring it a circuit to run the controls.</p></div>
+    <div id="s17open" hidden>
+      <div class="stores" data-stores="nitrogen"></div>
+      <p>Intake stacks and a dead compressor train. Repaired, it runs on its own, pulling nitrogen out of the air. It draws 1 GW while the tank has room.</p>
+      <div class="row"><span id="compStatus"></span><button class="act" id="repComp"></button></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s18">
+    <h2>Ammonia plant</h2>
+    <div id="s18locked"><p>Sealed. It needs nitrogen.</p></div>
+    <div id="s18open" hidden>
+      <div class="stores" data-stores="ammonia"></div>
+      <p>High-pressure reactors, still intact. Combine nitrogen and hydrogen into ammonia. Plants love it.</p>
+      <div class="row"><span id="ammoStatus"></span><button class="act" id="makeAmmo"></button></div>
+      <div class="burn"><div id="ammoBar"></div></div>
+      <div id="botrow-ammo" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s19">
+    <h2>Furnace hall</h2>
+    <div id="s19locked"><p>Sealed. Repair all the generators first.</p></div>
+    <div id="s19open" hidden>
+      <div class="stores" data-stores="hydrogen,ammonia"></div>
+      <p>Four old furnaces, bricked and sound. Each burns hydrogen or ammonia and makes heat. They run on their own, so watch what they eat.</p>
+      <div id="furns"></div>
+      <p id="heatLine" style="margin:.9rem 0 0"></p>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s20">
+    <h2>Cooling plant</h2>
+    <div id="s20locked"><p>Sealed. It needs a furnace running to be worth waking.</p></div>
+    <div id="s20open" hidden>
+      <div class="stores" data-stores="nitrogen"></div>
+      <p>A cooling loop that was never switched off, only waiting. Each unit uses nitrogen and 2 GW to make coolant, constantly.</p>
+      <div id="cools"></div>
+      <p id="coolLine" style="margin:.9rem 0 0"></p>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s21">
+    <h2>Smelter</h2>
+    <div id="s21locked"><p>Sealed. It needs heat.</p></div>
+    <div id="s21open" hidden>
+      <div class="stores" data-stores="alloy"></div>
+      <p>Scrap and copper melt into alloy plates. The smelter needs 10 MW of heat while it works.</p>
+      <div class="row"><span id="smStatus"></span><div class="btns"><button class="act" id="smBtn"></button><button class="act" id="smBtn10"></button><button class="act" id="smFix"></button></div></div>
+      <div class="burn"><div id="smBar"></div></div>
+      <div id="botrow-smelter" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s22">
+    <h2>Glassworks</h2>
+    <div id="s22locked"><p>Sealed. It needs heat.</p></div>
+    <div id="s22open" hidden>
+      <div class="stores" data-stores="glass"></div>
+      <p>Sand melts into clear glass. The glassworks needs 8 MW of heat while it works.</p>
+      <div class="row"><span id="glStatus"></span><div class="btns"><button class="act" id="glBtn"></button><button class="act" id="glBtn10"></button><button class="act" id="glFix"></button></div></div>
+      <div class="burn"><div id="glBar"></div></div>
+      <div id="botrow-glass" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s23">
+    <h2>Fuel cell hall</h2>
+    <div id="s23locked"><p>Sealed. It needs coolant.</p></div>
+    <div id="s23open" hidden>
+      <div class="stores" data-stores="hydrogen,oxygen"></div>
+      <p>Four fuel cells, quiet and clean. Each turns hydrogen and oxygen into 4 GW and gives back a little water. They overheat without coolant.</p>
+      <div id="cells"></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s24">
+    <h2>Ammonia generators</h2>
+    <div id="s24locked"><p>Sealed. Stockpile some ammonia first.</p></div>
+    <div id="s24open" hidden>
+      <div class="stores" data-stores="ammonia"></div>
+      <p>Late conversions, built with extra care. Each burns ammonia slowly and steadily for 3 GW.</p>
+      <div id="agens"></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s25">
+    <h2>Battery vault</h2>
+    <div id="s25locked"><p>Sealed. A fuel cell has to be running first.</p></div>
+    <div id="s25open" hidden>
+      <p>Racks of batteries. They store surplus power and cover any shortfall, so a brownout does not stop your bots.</p>
+      <div id="batts"></div>
+      <p id="battLine" style="margin:.9rem 0 0"></p>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s26">
+    <h2>Cryo plant</h2>
+    <div id="s26locked"><p>Sealed. It needs coolant.</p></div>
+    <div id="s26open" hidden>
+      <div class="stores" data-stores="cryo,nitrogen"></div>
+      <p>Compressors that liquefy gas. The first step toward launch fuel. It needs 1 GW and 4 coolant while it works.</p>
+      <div class="row"><span id="crStatus"></span><div class="btns"><button class="act" id="crBtn"></button><button class="act" id="crBtn10"></button><button class="act" id="crFix"></button></div></div>
+      <div class="burn"><div id="crBar"></div></div>
+      <div id="botrow-cryo" hidden></div>
+    </div>
+  </section>
+
+  <section class="bay sealed" id="s27">
+    <h2>Mega generator</h2>
+    <div id="s27locked"><p>Sealed. Make alloy plates and glass first.</p></div>
+    <div id="s27open" hidden>
+      <div class="stores" data-stores="alloy,glass"></div>
+      <p>A foundation poured years ago, waiting. This project merges every generator into one. While it builds it draws 5 GW, so keep the lights on.</p>
+      <div class="row"><span id="megaStatus"></span><button class="act" id="megaGo"></button></div>
+      <div class="burn"><div id="megaBar"></div></div>
+    </div>
+  </section>
+</main>
+
+<footer><button id="reset">Reset save</button></footer>
+
+<script>
+/* ===== TWEAK THESE: all the numbers live here ===== */
+const CFG = {
+  scrapHoldMs: 1000,        // hold time to collect 1 scrap
+  fuelHoldMs: 5000,         // hold time to collect 1 fuel rod
+  scrapPerCollect: 1,
+  fuelPerCollect: 1,
+  unlockPowerCost: 10,
+  partScrapCost: 5,         // scrap spent to make 1 metal part
+  partMs: 5000,             // time to make 1 metal part
+  partsPerCraft: 1,
+  burnMs: 30000,            // how long one fuel rod burns
+  rodQueue: 5,              // max rods waiting in a generator
+  serverUnlockGW: 1,        // power needed to open the server farm
+  serverGW: 2,              // power each server draws
+  serverGHz: 1,             // CPU each powered server gives
+  botGHz: 1,                // CPU each bot needs
+  botMs: 20000,             // time to build a bot
+  maxBots: 10,              // bot limit (CPU is the real limit)
+  botOpMs: 1000,            // how often a bot running a machine presses its button
+  botScrapMs: 1000,         // one bot collects 1 scrap this often (same as the player)
+  botFuelMs: 5000,          // one bot collects 1 fuel rod this often (same as the player)
+  sandHoldMs: 2000,         // hold time to collect 1 quartz sand
+  botSandMs: 2000,          // one bot collects 1 sand this often (same as the player)
+  refineMs: 8000,           // time to refine 1 silicon
+  refineSand: 5,            // sand used per silicon
+  planterMax: 4,            // moss beds you can plant
+  pumpRate: 0.6,            // dirty water pumped per second
+  filterRate: 0.3,          // clean water made per second
+  filterSandEvery: 20,      // clean water made per 1 sand of filter upkeep
+  elecMs: 6000,             // time for one water split
+  elecWater: 2, elecH: 2, elecO: 1,   // 2 clean water -> 2 hydrogen + 1 oxygen
+  cuHoldMs: 3000,           // hold time to strip 1 copper
+  botCopperMs: 3000,        // one bot strips 1 copper this often (same as the player)
+  labMs: 10000,             // time to make 1 circuit
+  pumpGW: 1, elecGW: 2, labGW: 1, synthGW: 1, solarGW: 1,   // power draws and solar output
+  synthMs: 8000, synthH: 2,  // synthesizer: 2 hydrogen -> 1 fuel rod every 8 s
+  compRate: 0.4, compGW: 1,  // nitrogen per second, power drawn
+  ammoMs: 10000, ammoGW: 2, ammoOut: 2,   // ammonia plant: 10 s, 2 GW, 2 ammonia per batch
+  furnaceGas: 0.1, furnaceMWh: 5, furnaceMWn: 8,       // a furnace burns 0.1 gas/s: 5 MW on hydrogen, 8 MW on ammonia
+  coolGW: 2, coolN: 0.15, coolOut: 8,                  // a cooling unit: 2 GW + 0.15 nitrogen/s -> 8 coolant
+  smeltMW: 10, smeltMs: 8000, smeltScrap: 5, smeltCopper: 2,
+  glassMW: 8, glassMs: 6000, glassSand: 5,
+  cellGW: 4, cellH: 0.1, cellO: 0.05, cellWater: 0.05, cellCool: 3,   // a fuel cell: 4 GW from 0.1 H2/s + 0.05 O2/s
+  agenGW: 3, agenN: 0.1,                               // an ammonia generator: 3 GW from 0.1 ammonia/s
+  battCap: 3000, battRate: 10,                         // per battery bank: GW-seconds stored, max GW in or out
+  cryoMs: 10000, cryoN: 6, cryoCool: 4, cryoGW: 1,
+  graceMs: 300000,                                     // 5 minutes of shortage before a room breaks
+  megaMs: 600000, megaGW: 5                            // the mega generator project: 10 minutes at 5 GW
+};
+/* Storage: every resource has 20 upgrade levels. Three growth curves (slow early, big late) so quick raw
+   materials can grow huge while slow advanced ones stay modest. An upgrade costs one full store of the
+   resource itself; from upgrade 11 it also needs a themed extra material, multiplied by (upgrade - 10). */
+const MAX_LV = 20;
+const CURVES = {
+  A: [10, 20, 30, 45, 65, 100, 150, 230, 350, 550, 850, 1300, 2000, 3100, 4800, 7500, 11500, 18000, 28000, 45000, 70000],
+  B: [10, 20, 30, 40, 55, 75, 100, 140, 200, 280, 400, 550, 800, 1100, 1500, 2100, 3000, 4200, 6000, 8500, 12000],
+  C: [10, 15, 20, 30, 40, 55, 70, 90, 120, 160, 220, 300, 400, 550, 750, 1000, 1400, 2000, 2800, 4000, 6000]
+};
+const TIER = { scrap: "A", sand: "A", copper: "A", dirty: "A", clean: "A", oxygen: "A", nitrogen: "A",
+               fuel: "B", parts: "B", silicon: "B", hydrogen: "B", circuits: "C", ammonia: "C", alloy: "B", glass: "B", cryo: "C" };
+const STORE_EXTRA = {
+  scrap: { parts: 5 }, fuel: { silicon: 3 }, parts: { copper: 4 }, sand: { parts: 4 }, silicon: { circuits: 1 },
+  oxygen: { parts: 3 }, dirty: { parts: 3 }, clean: { silicon: 2 }, hydrogen: { circuits: 1 },
+  copper: { parts: 3 }, circuits: { silicon: 3 }, nitrogen: { circuits: 1 }, ammonia: { circuits: 1 },
+  alloy: { copper: 3 }, glass: { silicon: 2 }, cryo: { circuits: 1 }
+};
+/* after: () => S.botOpen = hidden until the Bot factory opens */
+const GENS = [
+  { name: "Generator 1", gw: 1, cost: { scrap: 10 } },
+  { name: "Generator 2", gw: 1, cost: { parts: 10 } },
+  { name: "Generator 3", gw: 1, cost: { scrap: 20, parts: 10 }, after: () => S.botOpen },
+  { name: "Generator 4", gw: 1, cost: { scrap: 20, parts: 10 }, after: () => S.botOpen },
+  { name: "Generator 5", gw: 1, cost: { parts: 20, silicon: 5 }, after: () => S.pumpOpen },
+  { name: "Generator 6", gw: 1, cost: { parts: 20, silicon: 10 }, after: () => S.pumpOpen },
+  { name: "Generator 7", gw: 1, cost: { parts: 25, silicon: 15, circuits: 2 }, after: () => S.labOpen },
+  { name: "Generator 8", gw: 1, cost: { parts: 30, silicon: 20, circuits: 3 }, after: () => S.labOpen }
+];
+const SERVERS = [
+  { name: "Server 1", cost: { scrap: 30, parts: 15 } },
+  { name: "Server 2", cost: { scrap: 30, parts: 15 }, after: () => S.botOpen },
+  { name: "Server 3", cost: { silicon: 10, parts: 15, circuits: 2 }, after: () => S.labOpen },
+  { name: "Server 4", cost: { silicon: 15, parts: 20, circuits: 3 }, after: () => S.labOpen },
+  { name: "Server 5", cost: { silicon: 20, parts: 25, circuits: 4 }, after: () => S.labOpen },
+  { name: "Server 6", cost: { silicon: 25, parts: 30, circuits: 5 }, after: () => S.labOpen }
+];
+const BOT_COST = { scrap: 20, parts: 15 };
+/* Bot jobs: one bot per job. "rate" jobs gather; the rest run a machine (press its button for you).
+   avail() = the job still exists (an emptied area frees its bot); act() = do one unit of work, false if it cannot. */
+const TASKS = [
+  { id: "yard", ms: CFG.botScrapMs, rate: true, avail: () => true,
+    act: () => { if (S.scrap >= cap("scrap")) return false; S.scrap++; return true; } },
+  { id: "hangar", ms: CFG.botScrapMs, rate: true, avail: () => S.hangarOpen,
+    act: () => { if (S.scrap >= cap("scrap")) return false; S.scrap++; return true; } },
+  { id: "fuel", ms: CFG.botFuelMs, rate: true, avail: () => S.gens[0].on,
+    act: () => { if (S.fuel >= cap("fuel")) return false; S.fuel++; return true; } },
+  { id: "sand", ms: CFG.botSandMs, rate: true, avail: () => S.sandOpen,
+    act: () => { if (S.sand >= cap("sand")) return false; S.sand++; return true; } },
+  { id: "copper", ms: CFG.botCopperMs, rate: true, avail: () => S.cuOpen,
+    act: () => { if (S.copper >= cap("copper")) return false; S.copper++; return true; } },
+  { id: "press", ms: CFG.botOpMs, avail: () => S.machineOpen,
+    act: () => { if (S.scrap < CFG.partScrapCost || S.parts + pressLoad() >= cap("parts")) return false;
+      S.scrap -= CFG.partScrapCost; S.press.q++; feedPress(); return true; } },
+  { id: "refine", ms: CFG.botOpMs, avail: () => S.refOpen,
+    act: () => { if (S.sand < CFG.refineSand || S.silicon + jobLoad(S.refine) >= cap("silicon")) return false;
+      S.sand -= CFG.refineSand; S.refine.q++; return true; } },
+  { id: "elec", ms: CFG.botOpMs, avail: () => S.elecOpen,
+    act: () => { if (S.clean < CFG.elecWater || S.hydrogen + CFG.elecH * (jobLoad(S.elec) + 1) > cap("hydrogen")) return false;
+      S.clean -= CFG.elecWater; S.elec.q++; return true; } },
+  { id: "lab", ms: CFG.botOpMs, avail: () => S.labOpen,
+    act: () => { if (!canPay(CIRCUIT_COST) || S.circuits + jobLoad(S.lab) >= cap("circuits")) return false;
+      pay(CIRCUIT_COST); S.lab.q++; return true; } },
+  { id: "smelter", ms: CFG.botOpMs, avail: () => S.smeltOpen,
+    act: () => { const c = { scrap: CFG.smeltScrap, copper: CFG.smeltCopper };
+      if (S.jSmelt.broken || !canPay(c) || S.alloy + jobLoad(S.jSmelt) >= cap("alloy")) return false; pay(c); S.jSmelt.q++; return true; } },
+  { id: "glass", ms: CFG.botOpMs, avail: () => S.glassOpen,
+    act: () => { const c = { sand: CFG.glassSand };
+      if (S.jGlass.broken || !canPay(c) || S.glass + jobLoad(S.jGlass) >= cap("glass")) return false; pay(c); S.jGlass.q++; return true; } },
+  { id: "cryo", ms: CFG.botOpMs, avail: () => S.cryoOpen,
+    act: () => { const c = { nitrogen: CFG.cryoN };
+      if (S.jCryo.broken || !canPay(c) || S.cryo + jobLoad(S.jCryo) >= cap("cryo")) return false; pay(c); S.jCryo.q++; return true; } },
+  { id: "ammo", ms: CFG.botOpMs, avail: () => S.ammoOpen,
+    act: () => { if (!canPay(AMMO_COST) || S.ammonia + CFG.ammoOut * (jobLoad(S.ammo) + 1) > cap("ammonia")) return false;
+      pay(AMMO_COST); S.ammo.q++; return true; } }
+];
+const DOME_COST = { silicon: 10, parts: 10 };
+const PLANTER_COST = { silicon: 5, scrap: 10 };
+const DOME_O2 = 0.2, PLANT_O2 = 0.1;      // oxygen per second
+const PUMP_COST = { parts: 15, scrap: 20 };
+const FILTER_COST = { sand: 5, parts: 5 };
+const CIRCUIT_COST = { silicon: 1, parts: 1, copper: 2 };
+const SOLAR = [
+  { cost: { silicon: 5, parts: 10 } },
+  { cost: { silicon: 5, parts: 10, circuits: 2 } },
+  { cost: { silicon: 10, parts: 15, circuits: 3 } },
+  { cost: { silicon: 10, parts: 15, circuits: 4 } },
+  { cost: { silicon: 15, parts: 20, circuits: 5 } },
+  { cost: { silicon: 20, parts: 25, circuits: 6 } }
+];
+const SYNTH_COST = { circuits: 3, parts: 10 };
+const FURN_COST = { scrap: 60, parts: 25, circuits: 2 };
+const COOL_COST = { parts: 30, silicon: 10, circuits: 3 };
+const CELL_COST = { parts: 40, silicon: 15, circuits: 5 };
+const AGEN_COST = { parts: 35, silicon: 10, circuits: 4 };
+const BATT_COST = { parts: 40, copper: 20, circuits: 4 };
+const BREAK_COST = { parts: 30, circuits: 3 };        // fixing a room that overheated
+const MEGA_COST = { parts: 200, silicon: 100, circuits: 40, alloy: 60, glass: 30 };
+const COMP_COST = { circuits: 2, parts: 15 };
+const AMMO_COST = { nitrogen: 2, hydrogen: 3 };
+/* Upgrades: cost is multiplied by (level + 1) each time you buy */
+const UPGRADES = [
+  { id: "autofuel", name: "Auto-fuel", desc: "Generators load fuel rods from your stock by themselves.", max: 1, cost: { parts: 20, fuel: 5 }, show: () => S.machineOpen },
+  { id: "rods", name: "Bigger rod queue", desc: "+5 rods waiting per generator.", max: 3, cost: { parts: 10, scrap: 20 }, show: () => S.machineOpen },
+  { id: "burn", name: "Efficient burn", desc: "Fuel rods burn 5 seconds longer.", max: 3, cost: { parts: 15, scrap: 10 }, show: () => S.machineOpen },
+  { id: "gentune", name: "Generator tuning", desc: "+25% power from every generator burning fuel.", max: 3, cost: { parts: 15, circuits: 1 }, show: () => S.labOpen },
+  { id: "botspeed", name: "Bot tuning", desc: "Bots work 20% faster.", max: 10, cost: { parts: 20, scrap: 20 }, show: () => S.botOpen },
+  { id: "overclock", name: "Server overclock", desc: "+0.5 GHz from every online server.", max: 3, cost: { silicon: 10, parts: 10 }, show: () => S.serverOpen }
+];
+
+/* ===== Story: one note per room, shown when the room opens. Click a note to dismiss it. =====
+   Rewrite these however you like; "from" is optional. */
+const STORY = {
+  s1: { text: "You wake under a sky the colour of old concrete, and the first thing you do is count: forty-one fence posts, one tower, no people. The wind keeps moving. Somewhere in you a checklist is already running. Start with the scrap. Everything begins with the scrap." },
+  s2: { from: "Maintenance log, last entry", text: "Shutters down, turbines cold. Not forever, only until it is safe. Caretaker, if you are reading this: be gentle with the bearings, and be gentle with yourself. We trust you with all of it." },
+  s3: { text: "The racks are labelled in a careful hand: LANTERN RESERVE. Underneath, in smaller letters: \"Take what you need, Caretaker. Leave a little for the way home.\" The tally on the wall is still right to the last rod." },
+  s4: { from: "Shift board", text: "Friday: Caretaker on the press, 6 a.m. until whenever. Everyone else, go home and hug somebody. Someone has drawn a small smiley beside your name, since you would never ask for one." },
+  s5: { from: "Taped beside the status light", text: "AWAITING AUTHORISED OPERATOR. It will recognise you. It has been waiting for you in particular. The light blinks slowly, like something holding its breath for good news." },
+  s5b: { room: "s5", from: "The server farm wakes, and speaks to you", text: "A line scrolls across the nearest screen: CARETAKER UNIT 01. BUILT BY THE CREW OF PERIHELION YARD. PURPOSE: KEEP THE LANTERN READY. Beneath it, typed by hand: \"You were not left behind, old friend. You were left in charge.\" It explains the checklist, the steady hands, the patience. You were made to look after this place, and to be loved while you did it." },
+  s6: { text: "These arms were built to make helpers. The first cradle is labelled FOR WHEN THE CARETAKER WAKES, WITH LOVE. Pinned under it is a child's drawing: a tall figure with a lantern for a head, holding a flower. Somebody's idea of you." },
+  s7: { text: "The sand lies in long straight banks, swept and tended. Whoever did it was keeping the paths open, kindly, for someone they expected. Nothing here was abandoned. It was looked after, by people who believed in visitors." },
+  s8: { text: "A clean-room line, spotless behind a sealed door. Beside the furnace sits a small flask with a label: FOR GOOD LUCK. Whoever closed this door expected to come back, and expected you to be here when they did." },
+  s9: { from: "Dr Adeyemi, taped to the glass", text: "If you are reading this, the plants will need water. Give them time. They are better at waiting than we were, and you, my friend, are better at waiting than any of us." },
+  s10: { text: "Marks on the tank wall track the water level, year by year. Beside the last one someone wrote \"Still holding. Still hoping.\" and drew a small sun with three lines for rays." },
+  s11: { text: "A hand-lettered sign: WATER IS FUEL. WATER IS AIR. WATER IS WHAT WE ARE COMING HOME WITH. Coming home. The words are underlined twice, and someone has added a little heart." },
+  s12: { text: "These cables were cut cleanly and labelled for reconnection, by hand, in order. Whoever did it took the world apart carefully so that it could be put back. You can feel the care in every cut." },
+  s13: { from: "Sticky note on the bench", text: "Caretaker can finish this. Your hands never shake, you know. We used to joke that you could solder a dewdrop. It was never really a joke." },
+  s14: { text: "The vehicles are parked in neat rows, tarps tied down with bows, fuel lines capped, wheels chocked. They left calmly, in order, with a plan, and they left everything ready for someone they trusted to keep it safe." },
+  s15: { text: "The panels face a sun you can barely see. They were angled for a sky that has not arrived yet, a brighter one. Someone wrote on the frame: \"It gets better. We checked the numbers.\"" },
+  s16: { text: "A reactor vessel built for a single purpose. The plate reads LANTERN, and beneath it a launch date has been stamped, crossed out, and stamped again a little later each time. Patience, written in ink." },
+  s17: { text: "The intake stacks pull in thin, metal-tasting air. The gauges say it is not poisoned, only recovering. The wasteland is not dying. It is slowly, stubbornly healing, and nobody told the dust." },
+  s18: { from: "Note on the reactor door", text: "Keep the Lantern fed. We are watching from above, and we are so proud of you. Come and get us when the sky is ready." },
+  s19: { from: "Taped inside the first furnace door", text: "For the Caretaker's cold mornings. Please do not let it go out. Someone has drawn a tiny flame beside it, and a smiley, because of course they did." },
+  s20: { text: "A cooling loop that was never switched off, only waiting. The pipes are labelled in three languages. The last label says: Cool things down slowly. Hurry, and everything cracks. That goes for people too." },
+  s21: { text: "On the smelter wall: Alloy plates, in order of kindness. First the ones for the Lantern, then the ones for whoever needs them. You notice you have already started counting plates." },
+  s22: { text: "One pane of glass is wrapped in cloth and labelled for the Lantern's porthole: So they can see home on the way back." },
+  s23: { text: "Four fuel cells, quiet and clean. Their only exhaust is water, and someone has put a potted fern under the outlet. It did not survive. You decide it is the thought that counts." },
+  s24: { from: "Scrawled on the housing", text: "Ammonia burns slowly and steadily. Like us." },
+  s25: { text: "Racks of batteries, a great deal of patience stored in a small space. The tag on the first rack reads: FOR THE LONG NIGHTS." },
+  s26: { from: "Console label", text: "Cold keeps things safe until they can be needed. It could be about the fuel. It could be about you." },
+  s27: { text: "The foundation was poured years ago, with one blank brick left in the corner. Written beside it: Put the last brick in when you are ready. We left it for you." }
+};
+
+/* ===== Helpers ===== */
+const $ = id => document.getElementById(id);
+const ico = k => `<svg class="ic"><use href="#i-${k}"/></svg>`;
+const fmt = n => Math.floor(n).toLocaleString("en-US");
+const costHTML = c => Object.keys(c).map(k => `<span class="cost" data-r="${k}" data-n="${c[k]}">${fmt(c[k])} ${ico(k)}</span>`).join(" + ");
+const RES = ["scrap", "fuel", "parts", "sand", "silicon", "oxygen", "dirty", "clean", "hydrogen", "copper", "circuits", "nitrogen", "ammonia", "alloy", "glass", "cryo"];
+const LABEL = { scrap: "Scrap", fuel: "Fuel rods", parts: "Metal parts", sand: "Quartz sand", silicon: "Silicon", oxygen: "Oxygen", dirty: "Dirty water", clean: "Clean water", hydrogen: "Hydrogen", copper: "Copper", circuits: "Circuits", nitrogen: "Nitrogen", ammonia: "Ammonia", alloy: "Alloy plates", glass: "Glass", cryo: "Cryo fluid" };
+
+/* ===== State ===== */
+const SAVE_KEY = "factoryGame_v13";
+const fresh = () => ({
+  scrap: 0, fuel: 0, parts: 0, sand: 0, silicon: 0, oxygen: 0, dirty: 0, clean: 0, hydrogen: 0, copper: 0, circuits: 0, nitrogen: 0, ammonia: 0, alloy: 0, glass: 0, cryo: 0,
+  lv: { scrap: 0, fuel: 0, parts: 0, sand: 0, silicon: 0, oxygen: 0, dirty: 0, clean: 0, hydrogen: 0, copper: 0, circuits: 0, nitrogen: 0, ammonia: 0, alloy: 0, glass: 0, cryo: 0 },
+  powerUnlocked: false, machineOpen: false, serverOpen: false, botOpen: false,
+  press: { q: 0, ms: 0 },
+  gens: GENS.map(() => ({ on: false, fuel: 0, burn: 0 })),   // fuel = rods waiting, burn = ms left on current rod
+  servers: SERVERS.map(() => ({ on: false })),
+  bots: 0, fab: { ms: 0 },
+  assign: Object.fromEntries(TASKS.map(t => [t.id, 0])), prog: Object.fromEntries(TASKS.map(t => [t.id, 0])),
+  refine: { q: 0, ms: 0 }, sandOpen: false, refOpen: false, bioOpen: false, dome: false, planters: 0, up: {},
+  pumpOpen: false, elecOpen: false, cuOpen: false, labOpen: false,
+  pump: false, filter: { on: false, wear: 0, clog: false, active: false },
+  elec: { q: 0, ms: 0 }, lab: { q: 0, ms: 0 },
+  hangarOpen: false, solarOpen: false, synthOpen: false, read: {},
+  solar: SOLAR.map(() => false), synth: { on: false, ms: 0 },
+  comp: false, ammo: { q: 0, ms: 0 }, compOpen: false, ammoOpen: false,
+  // Act 3: power overhaul
+  furnOpen: false, coolOpen: false, smeltOpen: false, glassOpen: false, cellOpen: false, agenOpen: false, battOpen: false, cryoOpen: false, megaOpen: false,
+  heatSeen: false, coolSeen: false, acts: {},
+  furn: [0, 1, 2, 3].map(() => ({ on: false, mode: "h", run: false })),
+  cool: [0, 1].map(() => ({ on: false, enabled: true, run: false })),
+  cells: [0, 1, 2, 3].map(() => ({ on: false, enabled: true, run: false, stress: 0, broken: false })),
+  agens: [0, 1, 2].map(() => ({ on: false, enabled: true, run: false })),
+  batt: [0, 1, 2].map(() => ({ on: false })), charge: 0,
+  jSmelt: { q: 0, ms: 0, stress: 0, broken: false }, jGlass: { q: 0, ms: 0, stress: 0, broken: false }, jCryo: { q: 0, ms: 0, stress: 0, broken: false },
+  mega: { st: 0, ms: 0 }
+});
+let S = fresh();
+let FLOW = { cellsGW: 0, ammoGW: 0, discharge: 0, coolDraw: 0, coolant: 0, heat: 0, charging: 0, smelt: false, glass: false, cryoCool: false, cellsRun: 0 };
+try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || "{}")); } catch (e) {}
+let lastSave = 0;
+const save = () => {
+  if (Date.now() - lastSave < 1000) return;
+  lastSave = Date.now();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+};
+
+const cap = k => CURVES[TIER[k]][Math.min(MAX_LV, S.lv[k])];
+const storePrice = k => {
+  const n = S.lv[k] + 1, c = {};
+  c[k] = cap(k);
+  if (n > 10) Object.entries(STORE_EXTRA[k]).forEach(([r, a]) => { c[r] = (c[r] || 0) + a * (n - 10); });
+  return c;
+};
+const upl = id => S.up[id] || 0;
+const rodQ = () => CFG.rodQueue + 5 * upl("rods");
+const burnMs = () => CFG.burnMs + 5000 * upl("burn");
+const partMs = () => CFG.partMs - 1000 * upl("press");
+const botMult = () => 1 + 0.2 * upl("botspeed");
+const maxBots = () => CFG.maxBots + upl("botcap");
+const o2Rate = () => S.dome ? (DOME_O2 + S.planters * PLANT_O2) * (1 + 0.5 * upl("fert")) : 0;
+const genMult = () => 1 + 0.25 * upl("gentune");
+const perGHz = () => CFG.serverGHz + 0.5 * upl("overclock");
+const pumpMult = () => 1 + 0.5 * upl("pump");
+const filterMult = () => 1 + 0.5 * upl("filter");
+const elecMs = () => CFG.elecMs - 1000 * upl("elec");
+const labMs = () => CFG.labMs - 1500 * upl("lab");
+const jobLoad = j => j.q + (j.ms > 0 ? 1 : 0);
+function runJob(j, dt, ms, done) {            // queued timed job (same idea as the press)
+  let t = dt;
+  if (j.ms <= 0 && j.q > 0) { j.q--; j.ms = ms; }
+  while (t > 0 && j.ms > 0) {
+    const used = Math.min(t, j.ms);
+    j.ms -= used; t -= used;
+    if (j.ms <= 0) { j.ms = 0; done(); if (j.q > 0) { j.q--; j.ms = ms; } }
+  }
+}
+function runFilter(dt) {                       // dirty water -> clean water, needs a little sand upkeep
+  const f = S.filter;
+  f.active = false;
+  if (!f.on) return;
+  let a = Math.min(CFG.filterRate * filterMult() * dt / 1000, S.dirty, cap("clean") - S.clean);
+  let room = CFG.filterSandEvery - f.wear;
+  if (room <= 0) {
+    if (S.sand >= 1) { S.sand -= 1; f.wear = 0; room = CFG.filterSandEvery; f.clog = false; }
+    else { f.clog = true; return; }
+  }
+  if (a <= 0) return;
+  a = Math.min(a, room);
+  S.dirty -= a; S.clean += a; f.wear += a; f.active = true;
+}
+const canPay = c => Object.keys(c).every(k => S[k] >= c[k]);
+const pay = c => Object.keys(c).forEach(k => S[k] -= c[k]);
+const gensGW = () => S.gens.reduce((sum, g, i) => sum + (g.burn > 0 ? GENS[i].gw * genMult() : 0), 0);
+const solarGW = () => S.solar.filter(Boolean).length * CFG.solarGW;
+const power = () => gensGW() + solarGW() + FLOW.cellsGW + FLOW.ammoGW + FLOW.discharge;
+const pressLoad = () => S.press.q + (S.press.ms > 0 ? 1 : 0);
+const botsAll = () => S.bots + (S.fab.ms > 0 ? 1 : 0);
+const assigned = () => TASKS.reduce((a, t) => a + S.assign[t.id], 0);
+function grid() {                      // cooling plants take power first, then servers, then everything else
+  const items = [], rep = S.servers.filter(x => x.on).length;
+  for (let i = 0; i < rep; i++) items.push(["srv", CFG.serverGW, true]);
+  const wantSynth = S.synth.on && S.hydrogen >= CFG.synthH && S.fuel < cap("fuel");
+  items.push(["pump", CFG.pumpGW, S.pump], ["mega", CFG.megaGW, S.mega.st === 1],
+    ["elec", CFG.elecGW, jobLoad(S.elec) > 0], ["cryo", CFG.cryoGW, FLOW.cryoCool],
+    ["synth", CFG.synthGW, wantSynth], ["lab", CFG.labGW, jobLoad(S.lab) > 0],
+    ["comp", CFG.compGW, S.comp && S.nitrogen < cap("nitrogen")], ["ammo", CFG.ammoGW, jobLoad(S.ammo) > 0]);
+  let left = Math.max(0, power() - FLOW.coolDraw), used = Math.min(power(), FLOW.coolDraw), demand = FLOW.coolDraw, n = 0;
+  const ok = {};
+  items.forEach(([k, w, want]) => {
+    if (!want) return;
+    demand += w;
+    if (left >= w) { left -= w; used += w; ok[k] = true; if (k === "srv") n++; }
+  });
+  return { n, ghz: n * perGHz(), pump: !!ok.pump, mega: !!ok.mega, elec: !!ok.elec, cryo: !!ok.cryo, synth: !!ok.synth,
+           lab: !!ok.lab, comp: !!ok.comp, ammo: !!ok.ammo, drawn: used, demand };
+}
+const cpu = grid;
+
+/* Act 3: heat, coolant, fuel cells, ammonia generators, batteries. A room that stays short of heat or coolant
+   for graceMs (5 minutes) breaks and needs parts and circuits to repair. */
+function stressStep(o, needs, ok, dt) {
+  if (o.broken) return;
+  if (needs && !ok) { o.stress += dt; if (o.stress >= CFG.graceMs) { o.stress = CFG.graceMs; o.broken = true; } }
+  else o.stress = Math.max(0, o.stress - 2 * dt);
+}
+function flowStep(dt) {
+  const s = dt / 1000, F = FLOW;
+  F.ammoGW = 0;
+  S.agens.forEach(a => {                       // ammonia generators: steady power
+    a.run = false;
+    if (a.on && a.enabled && S.ammonia >= CFG.agenN * s) { S.ammonia -= CFG.agenN * s; F.ammoGW += CFG.agenGW; a.run = true; }
+  });
+  let avail = gensGW() + solarGW() + F.ammoGW + F.discharge;
+  F.coolant = 0; F.coolDraw = 0;
+  S.cool.forEach(c => {                        // cooling plants get first call on power
+    c.run = false;
+    if (c.on && c.enabled && avail >= CFG.coolGW && S.nitrogen >= CFG.coolN * s) {
+      avail -= CFG.coolGW; F.coolDraw += CFG.coolGW; S.nitrogen -= CFG.coolN * s; F.coolant += CFG.coolOut; c.run = true;
+    }
+  });
+  F.heat = 0;
+  S.furn.forEach(f => {                        // furnaces turn hydrogen or ammonia into heat
+    f.run = false;
+    if (!f.on || f.mode === "off") return;
+    const gas = f.mode === "n" ? "ammonia" : "hydrogen";
+    if (S[gas] >= CFG.furnaceGas * s) { S[gas] -= CFG.furnaceGas * s; F.heat += f.mode === "n" ? CFG.furnaceMWn : CFG.furnaceMWh; f.run = true; }
+  });
+  if (F.heat > 0) S.heatSeen = true;
+  let heatLeft = F.heat, coolLeft = F.coolant;
+  const takeH = w => heatLeft >= w ? (heatLeft -= w, true) : false;
+  const takeC = w => coolLeft >= w ? (coolLeft -= w, true) : false;
+  const sm = S.jSmelt, gl = S.jGlass, cr = S.jCryo;
+  const smWant = jobLoad(sm) > 0 && !sm.broken, glWant = jobLoad(gl) > 0 && !gl.broken, crWant = jobLoad(cr) > 0 && !cr.broken;
+  F.smelt = smWant && takeH(CFG.smeltMW); stressStep(sm, smWant, F.smelt, dt);
+  F.glass = glWant && takeH(CFG.glassMW); stressStep(gl, glWant, F.glass, dt);
+  F.cellsGW = 0; F.cellsRun = 0;
+  S.cells.forEach(c => {                       // fuel cells: hydrogen + oxygen -> power, need coolant
+    c.run = false;
+    const gas = S.hydrogen >= CFG.cellH * s && S.oxygen >= CFG.cellO * s;
+    const wants = c.on && c.enabled && !c.broken && gas;
+    const ok = wants && takeC(CFG.cellCool);
+    stressStep(c, wants, ok, dt);
+    if (ok) {
+      S.hydrogen -= CFG.cellH * s; S.oxygen -= CFG.cellO * s; S.clean = Math.min(cap("clean"), S.clean + CFG.cellWater * s);
+      F.cellsGW += CFG.cellGW; F.cellsRun++; c.run = true;
+    }
+  });
+  F.cryoCool = crWant && takeC(CFG.cryoCool); stressStep(cr, crWant, F.cryoCool, dt);
+  if (F.coolant > 0) { S.coolSeen = true; }
+}
+function batteryStep(G, dt) {                  // surplus power charges the banks, shortfalls discharge them
+  const s = dt / 1000, F = FLOW, nb = S.batt.filter(b => b.on).length;
+  F.discharge = 0; F.charging = 0;
+  if (!nb) return;
+  const room = nb * CFG.battCap, rate = nb * CFG.battRate;
+  const supply = gensGW() + solarGW() + F.cellsGW + F.ammoGW;
+  if (supply > G.demand) { const c = Math.min(supply - G.demand, rate, Math.max(0, room - S.charge) / s); S.charge += c * s; F.charging = c; }
+  else { const d = Math.min(G.demand - supply, rate, S.charge / s); S.charge -= d * s; F.discharge = d; }
+  S.charge = Math.max(0, Math.min(room, S.charge));
+}
+function queueJob(job, cost, res, n) {
+  for (let i = 0; i < n; i++) {
+    if (job.broken || !canPay(cost) || S[res] + jobLoad(job) >= cap(res)) break;
+    pay(cost); job.q++;
+  }
+  tick(0);
+}
+const mmss = ms => { const t = Math.ceil(ms / 1000); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+const stressText = o => o.broken ? "BROKEN. Needs repair." : o.stress > 0 ? "Overheating. Breaks in " + mmss(CFG.graceMs - o.stress) : "";
+const botSpeed = () => assigned() ? Math.min(1, cpu().ghz / (assigned() * CFG.botGHz)) : 0;
+
+/* ===== Act banners and the "Next:" goal strip ===== */
+function banner(title, sub) {
+  const b = $("banner");
+  b.innerHTML = title + "<small>" + sub + "</small>";
+  b.classList.add("show");
+  setTimeout(() => b.classList.remove("show"), 4500);
+}
+const GOALS = [
+  [() => !S.powerUnlocked, "Hold the scrap button until you have 10 scrap, then clear the power plant shutters."],
+  [() => !S.gens[0].on, "Repair the first generator."],
+  [() => !S.machineOpen, "Collect fuel rods at the depot and feed the first generator."],
+  [() => !S.gens[1].on, "Make metal parts and repair the second generator."],
+  [() => !S.servers[0].on, "Repair the first server. It needs both generators burning."],
+  [() => !S.botOpen, "Keep both generators burning until the server comes online."],
+  [() => S.bots < 1, "Build your first bot."],
+  [() => !S.assign.yard, "Assign a bot to the scrapyard."],
+  [() => !S.sandOpen, "Build a second bot and deploy both."],
+  [() => !S.refOpen, "Collect sand at the dust flats."],
+  [() => !S.bioOpen, "Refine sand into silicon."],
+  [() => !S.dome, "Repair the biosphere dome."],
+  [() => !S.labOpen, "Pump and filter water, find copper, and open the electronics lab."],
+  [() => S.circuits < 1, "Make your first circuit."],
+  [() => !S.furnOpen, "Repair all the generators to open the furnace hall."],
+  [() => !S.furn.some(f => f.on), "Repair a furnace and give it hydrogen."],
+  [() => !S.cool.some(c => c.on), "Repair a cooling unit."],
+  [() => !S.cells.some(c => c.on), "Repair a fuel cell, and keep it cool."],
+  [() => S.mega.st === 0, "Make alloy plates and glass, then start the mega generator."],
+  [() => S.mega.st === 1, "Keep 5 GW flowing while the mega generator builds."],
+  [() => true, "Act 3 is built. Automate what you can. More is coming."]
+];
+
+/* ===== Storage counters live inside the room that makes each resource ===== */
+const storeHTML = k => `<div class="res r-${k}" title="${LABEL[k]}">${ico(k)}<span class="val num" data-val="${k}"></span>
+  <button class="upg" data-up="${k}" title="Upgrade ${LABEL[k].toLowerCase()} storage">&#9650; <span data-upcost="${k}"></span></button></div>`;
+document.querySelectorAll("[data-stores]").forEach(el => { el.innerHTML = el.dataset.stores.split(",").map(storeHTML).join(""); });
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-up]");
+  if (!b) return;
+  const k = b.dataset.up;
+  if (S.lv[k] < MAX_LV && canPay(storePrice(k))) { pay(storePrice(k)); S.lv[k]++; render(); }
+});
+
+/* ===== Hold-to-collect ===== */
+function makeHold(btn, ms, canRun, onDone) {
+  const fill = btn.querySelector(".fill");
+  let t0 = null, raf = 0;
+  function step(now) {
+    if (t0 === null) return;
+    if (!canRun()) { t0 = now; fill.style.width = "0%"; }
+    else {
+      const p = Math.max(0, (now - t0) / ms);
+      if (p >= 1) { onDone(); t0 = now; fill.style.width = "0%"; }
+      else fill.style.width = (p * 100) + "%";
+    }
+    raf = requestAnimationFrame(step);
+  }
+  function start(e) {
+    if (t0 !== null) return;
+    e.preventDefault();
+    t0 = performance.now();
+    raf = requestAnimationFrame(step);
+  }
+  function stop() { t0 = null; cancelAnimationFrame(raf); fill.style.width = "0%"; }
+  btn.addEventListener("pointerdown", start);
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+  btn.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) start(e); });
+  btn.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") stop(); });
+  btn.addEventListener("blur", stop);
+}
+makeHold($("scrapBtn"), CFG.scrapHoldMs, () => S.scrap < cap("scrap"), () => {
+  S.scrap = Math.min(cap("scrap"), S.scrap + CFG.scrapPerCollect); render();
+});
+makeHold($("hangarBtn"), CFG.scrapHoldMs, () => S.scrap < cap("scrap"), () => {
+  S.scrap = Math.min(cap("scrap"), S.scrap + CFG.scrapPerCollect); render();
+});
+makeHold($("fuelBtn"), CFG.fuelHoldMs, () => S.fuel < cap("fuel"), () => {
+  S.fuel = Math.min(cap("fuel"), S.fuel + CFG.fuelPerCollect); render();
+});
+makeHold($("sandBtn"), CFG.sandHoldMs, () => S.sand < cap("sand"), () => {
+  S.sand = Math.min(cap("sand"), S.sand + 1); render();
+});
+makeHold($("cuBtn"), CFG.cuHoldMs, () => S.copper < cap("copper"), () => {
+  S.copper = Math.min(cap("copper"), S.copper + 1); render();
+});
+
+/* ===== Bot assignment rows (under each hold button) ===== */
+TASKS.forEach(t => {
+  const k = t.id;
+  $("botrow-" + k).className = "botrow";
+  $("botrow-" + k).innerHTML = `<span id="bt-${k}"></span>
+    <div class="btns"><button class="mini" id="bm-${k}" title="Take the bot off this job">&minus;</button>
+    <button class="mini" id="bp-${k}">${ico("bot")} Assign bot</button></div>`;
+  $("bp-" + k).onclick = () => { if (S.bots - assigned() > 0 && S.assign[k] < 1) { S.assign[k] = 1; render(); } };
+  $("bm-" + k).onclick = () => { if (S.assign[k] > 0) { S.assign[k] = 0; S.prog[k] = 0; render(); } };
+});
+
+/* ===== Build generator and server rows once ===== */
+$("gens").innerHTML = GENS.map((g, i) => `
+  <div class="unit" id="gu${i}">
+    <div class="row">
+      <div><b>${g.name}</b> <span class="num" style="color:var(--c-power)">${g.gw} GW</span><br><span id="gs${i}"></span></div>
+      <div class="btns">
+        <button class="act" id="rep${i}">Repair ${costHTML(g.cost)}</button>
+        <button class="act" id="fuel${i}">Add fuel ${ico("fuel")}</button>
+      </div>
+    </div>
+    <div class="burn" id="bb${i}"><div id="bf${i}"></div></div>
+  </div>`).join("");
+$("servers").innerHTML = SERVERS.map((s, i) => `
+  <div class="unit" id="su${i}"><div class="row">
+    <div><b>${s.name}</b><br><span id="ss${i}"></span></div>
+    <button class="act" id="srep${i}">Repair ${costHTML(s.cost)}</button>
+  </div></div>`).join("");
+
+/* ===== Actions ===== */
+function feed(g) { if (g.burn <= 0 && g.fuel > 0) { g.fuel--; g.burn = burnMs(); } }
+function feedPress() { const p = S.press; if (p.ms <= 0 && p.q > 0) { p.q--; p.ms = partMs(); } }
+GENS.forEach((g, i) => {
+  $("rep" + i).onclick = () => { if (canPay(g.cost)) { pay(g.cost); S.gens[i].on = true; render(); } };
+  $("fuel" + i).onclick = () => {
+    if (S.fuel >= 1 && S.gens[i].fuel < rodQ()) {
+      S.fuel--; S.gens[i].fuel++; feed(S.gens[i]); if (i === 0) S.machineOpen = true; tick(0);
+    }
+  };
+});
+SERVERS.forEach((s, i) => {
+  $("srep" + i).onclick = () => { if (canPay(s.cost)) { pay(s.cost); S.servers[i].on = true; render(); } };
+});
+$("unlockPower").onclick = () => { if (S.scrap >= CFG.unlockPowerCost) { S.scrap -= CFG.unlockPowerCost; S.powerUnlocked = true; render(); } };
+$("makePart").onclick = () => {
+  if (S.scrap >= CFG.partScrapCost && S.parts + pressLoad() < cap("parts")) {
+    S.scrap -= CFG.partScrapCost; S.press.q++; feedPress(); tick(0);
+  }
+};
+const canBuildBot = () => canPay(BOT_COST) && S.fab.ms <= 0 && botsAll() < maxBots() &&
+  cpu().ghz >= (botsAll() + 1) * CFG.botGHz;
+$("buildBot").onclick = () => { if (canBuildBot()) { pay(BOT_COST); S.fab.ms = CFG.botMs; render(); } };
+/* Upgrades menu */
+$("upBtn").onclick = () => { $("upPanel").hidden = !$("upPanel").hidden; };
+$("upList").innerHTML = UPGRADES.map(u => `
+  <div class="unit" id="uu-${u.id}"><div class="row">
+    <div><b>${u.name}</b> <span class="num" id="ul-${u.id}"></span><br><span style="color:var(--dim)">${u.desc}</span></div>
+    <button class="act" id="ub-${u.id}"></button>
+  </div></div>`).join("");
+const upPrice = u => { const m = upl(u.id) + 1, c = {}; Object.keys(u.cost).forEach(k => c[k] = u.cost[k] * m); return c; };
+UPGRADES.forEach(u => {
+  $("ub-" + u.id).onclick = () => {
+    if (upl(u.id) < u.max && canPay(upPrice(u))) { pay(upPrice(u)); S.up[u.id] = upl(u.id) + 1; render(); }
+  };
+});
+/* Silicon refinery and biosphere */
+$("makeSi").onclick = () => {
+  const rf = S.refine;
+  if (S.sand >= CFG.refineSand && S.silicon + rf.q + (rf.ms > 0 ? 1 : 0) < cap("silicon")) {
+    S.sand -= CFG.refineSand; rf.q++; tick(0);
+  }
+};
+$("repDome").onclick = () => { if (canPay(DOME_COST)) { pay(DOME_COST); S.dome = true; render(); } };
+$("buildPlanter").onclick = () => { if (S.planters < CFG.planterMax && canPay(PLANTER_COST)) { pay(PLANTER_COST); S.planters++; render(); } };
+$("makeSi").innerHTML = "Refine silicon (" + costHTML({ sand: CFG.refineSand }) + ")";
+$("repDome").innerHTML = "Repair (" + costHTML(DOME_COST) + ")";
+$("buildPlanter").innerHTML = "Plant moss bed (" + costHTML(PLANTER_COST) + ")";
+/* Pump room, electrolysis, electronics */
+$("repPump").onclick = () => { if (canPay(PUMP_COST)) { pay(PUMP_COST); S.pump = true; render(); } };
+$("repFilter").onclick = () => { if (canPay(FILTER_COST)) { pay(FILTER_COST); S.filter.on = true; render(); } };
+$("splitWater").onclick = () => {
+  if (S.clean >= CFG.elecWater && S.hydrogen + CFG.elecH * (jobLoad(S.elec) + 1) <= cap("hydrogen")) {
+    S.clean -= CFG.elecWater; S.elec.q++; tick(0);
+  }
+};
+$("makeCircuit").onclick = () => {
+  if (canPay(CIRCUIT_COST) && S.circuits + jobLoad(S.lab) < cap("circuits")) { pay(CIRCUIT_COST); S.lab.q++; tick(0); }
+};
+$("repPump").innerHTML = "Repair (" + costHTML(PUMP_COST) + ")";
+$("repFilter").innerHTML = "Repair (" + costHTML(FILTER_COST) + ")";
+$("splitWater").innerHTML = "Split water (" + costHTML({ clean: CFG.elecWater }) + ")";
+$("makeCircuit").innerHTML = "Make circuit (" + costHTML(CIRCUIT_COST) + ")";
+/* Solar field and fuel synthesizer */
+$("solars").innerHTML = SOLAR.map((x, i) => `
+  <div class="unit"><div class="row">
+    <div><b>Solar panel ${i + 1}</b> <span class="num" style="color:var(--c-power)">${CFG.solarGW} GW</span><br><span id="ps${i}"></span></div>
+    <button class="act" id="prep${i}">Repair ${costHTML(x.cost)}</button>
+  </div></div>`).join("");
+SOLAR.forEach((x, i) => { $("prep" + i).onclick = () => { if (canPay(x.cost)) { pay(x.cost); S.solar[i] = true; render(); } }; });
+$("repSynth").onclick = () => { if (canPay(SYNTH_COST)) { pay(SYNTH_COST); S.synth.on = true; render(); } };
+$("repSynth").innerHTML = "Repair (" + costHTML(SYNTH_COST) + ")";
+/* Act 3 unit rows: furnaces, cooling units, fuel cells, ammonia generators, batteries */
+const unitHTML = (p, i, name) => `<div class="unit"><div class="row"><div><b>${name}</b><br><span id="${p}s${i}"></span></div>
+  <div class="btns"><button class="act" id="${p}r${i}"></button><button class="act" id="${p}t${i}" hidden></button></div></div></div>`;
+const UNITS = {
+  f: { host: "furns", arr: () => S.furn, name: i => "Furnace " + (i + 1), cost: FURN_COST, toggle: o => { o.mode = o.mode === "h" ? "n" : o.mode === "n" ? "off" : "h"; } },
+  c: { host: "cools", arr: () => S.cool, name: i => "Cooling unit " + (i + 1), cost: COOL_COST, toggle: o => { o.enabled = !o.enabled; } },
+  k: { host: "cells", arr: () => S.cells, name: i => "Fuel cell " + (i + 1), cost: CELL_COST, toggle: o => { o.enabled = !o.enabled; } },
+  a: { host: "agens", arr: () => S.agens, name: i => "Ammonia generator " + (i + 1), cost: AGEN_COST, toggle: o => { o.enabled = !o.enabled; } },
+  b: { host: "batts", arr: () => S.batt, name: i => "Battery bank " + (i + 1), cost: BATT_COST, toggle: null }
+};
+Object.entries(UNITS).forEach(([p, u]) => {
+  $(u.host).innerHTML = u.arr().map((_, i) => unitHTML(p, i, u.name(i))).join("");
+  u.arr().forEach((_, i) => {
+    $(p + "r" + i).onclick = () => {
+      const o = u.arr()[i], price = o.broken ? BREAK_COST : u.cost;
+      if (!canPay(price)) return;
+      pay(price);
+      if (o.broken) { o.broken = false; o.stress = 0; } else o.on = true;
+      render();
+    };
+    $(p + "t" + i).onclick = () => { if (u.toggle) { u.toggle(u.arr()[i]); render(); } };
+  });
+});
+[["sm", () => S.jSmelt, { scrap: CFG.smeltScrap, copper: CFG.smeltCopper }, "alloy", "Smelt"],
+ ["gl", () => S.jGlass, { sand: CFG.glassSand }, "glass", "Melt glass"],
+ ["cr", () => S.jCryo, { nitrogen: CFG.cryoN }, "cryo", "Liquefy"]].forEach(([p, job, cost, res, label]) => {
+  $(p + "Btn").innerHTML = label + " (" + costHTML(cost) + ")";
+  $(p + "Btn10").textContent = "x10";
+  $(p + "Fix").innerHTML = "Repair (" + costHTML(BREAK_COST) + ")";
+  $(p + "Btn").onclick = () => queueJob(job(), cost, res, 1);
+  $(p + "Btn10").onclick = () => queueJob(job(), cost, res, 10);
+  $(p + "Fix").onclick = () => { const j = job(); if (j.broken && canPay(BREAK_COST)) { pay(BREAK_COST); j.broken = false; j.stress = 0; render(); } };
+});
+$("megaGo").innerHTML = "Start the project (" + costHTML(MEGA_COST) + ")";
+$("megaGo").onclick = () => { if (S.mega.st === 0 && S.gens.every(g => g.on) && canPay(MEGA_COST)) { pay(MEGA_COST); S.mega.st = 1; render(); } };
+/* Compressor hall and ammonia plant */
+$("repComp").onclick = () => { if (canPay(COMP_COST)) { pay(COMP_COST); S.comp = true; render(); } };
+$("makeAmmo").onclick = () => {
+  if (canPay(AMMO_COST) && S.ammonia + CFG.ammoOut * (jobLoad(S.ammo) + 1) <= cap("ammonia")) { pay(AMMO_COST); S.ammo.q++; tick(0); }
+};
+$("repComp").innerHTML = "Repair (" + costHTML(COMP_COST) + ")";
+$("makeAmmo").innerHTML = "Make ammonia (" + costHTML(AMMO_COST) + ")";
+/* Stockpile panel: every resource you have found, in one place */
+$("stockList").innerHTML = RES.map(k => `<div class="res r-${k}" id="stk-${k}" title="${LABEL[k]}">${ico(k)}<span class="val num" data-val="${k}"></span></div>`).join("");
+$("stockBtn").onclick = () => { $("stockPanel").hidden = !$("stockPanel").hidden; };
+/* Story notes sit right under each room title; clicking one fades it out for good */
+Object.keys(STORY).forEach(id => {
+  const el = document.createElement("div");
+  el.className = "story"; el.id = "story-" + id; el.hidden = true;
+  el.innerHTML = (STORY[id].from ? '<span class="from">' + STORY[id].from + "</span>" : "") + STORY[id].text + '<span class="dismiss">click to dismiss</span>';
+  if (STORY[id].room) $("story-" + STORY[id].room).after(el); else $(id).querySelector("h2").after(el);
+  el.addEventListener("click", () => {
+    el.classList.add("fading");
+    setTimeout(() => { S.read[id] = true; render(); }, 650);
+  });
+});
+/* Cheat menu: fill one resource at a time */
+$("cheat").insertAdjacentHTML("beforeend", RES.map(k => '<option value="fill:' + k + '">Fill ' + LABEL[k].toLowerCase() + '</option>').join(""));
+$("reset").onclick = () => { if (confirm("Reset all progress?")) { S = fresh(); lastSave = 0; render(); } };
+$("cheat").onchange = e => {
+  const v = e.target.value;
+  if (v === "fill") RES.forEach(k => S[k] = cap(k));
+  if (v.startsWith("fill:")) { const k = v.slice(5); S[k] = cap(k); }
+  if (v === "levels") RES.forEach(k => { S.lv[k] = Math.min(MAX_LV, S.lv[k] + 5); });
+  if (v === "maxstore") RES.forEach(k => { S.lv[k] = MAX_LV; });
+  if (v === "act3") {
+    Object.assign(S, { powerUnlocked: true, machineOpen: true, serverOpen: true, botOpen: true, sandOpen: true, refOpen: true, bioOpen: true,
+      pumpOpen: true, elecOpen: true, cuOpen: true, labOpen: true, hangarOpen: true, solarOpen: true, synthOpen: true, compOpen: true, ammoOpen: true,
+      furnOpen: true, coolOpen: true, smeltOpen: true, glassOpen: true, cellOpen: true, agenOpen: true, battOpen: true, cryoOpen: true, megaOpen: true,
+      heatSeen: true, coolSeen: true, dome: true, planters: CFG.planterMax, comp: true, pump: true });
+    S.synth.on = true; S.filter.on = true;
+    S.gens.forEach(g => { g.on = true; }); S.servers.forEach(x => { x.on = true; }); S.solar = S.solar.map(() => true);
+    RES.forEach(k => { S[k] = cap(k); });
+  }
+  if (v === "unlock") Object.assign(S, { powerUnlocked: true, machineOpen: true, serverOpen: true, botOpen: true, sandOpen: true, refOpen: true, bioOpen: true, pumpOpen: true, elecOpen: true, cuOpen: true, labOpen: true, hangarOpen: true, solarOpen: true, synthOpen: true, compOpen: true, ammoOpen: true,
+    furnOpen: true, coolOpen: true, smeltOpen: true, glassOpen: true, cellOpen: true, agenOpen: true, battOpen: true, cryoOpen: true, megaOpen: true });
+  e.target.value = "";
+  render();
+};
+$("unlockPower").innerHTML = "Unlock power plant (" + costHTML({ scrap: CFG.unlockPowerCost }) + ")";
+$("makePart").innerHTML = "Make metal part (" + costHTML({ scrap: CFG.partScrapCost }) + ")";
+$("buildBot").innerHTML = "Build bot (" + costHTML(BOT_COST) + ")";
+
+/* ===== Game clock ===== */
+let last = performance.now();
+function tick(dt) {
+  // Auto-fuel upgrade: keep each generator stocked from your fuel rods
+  if (upl("autofuel") || S.mega.st === 2) S.gens.forEach(g => { if (g.on && g.fuel < 1 && S.fuel >= 1) { S.fuel--; g.fuel++; } });
+  // Generators burn fuel
+  S.gens.forEach(g => {
+    if (!g.on) return;
+    let t = dt;
+    feed(g);
+    while (t > 0 && g.burn > 0) {
+      const used = Math.min(t, g.burn);
+      g.burn -= used; t -= used;
+      if (g.burn <= 0) { g.burn = 0; feed(g); }
+    }
+  });
+  // Metal press
+  const p = S.press;
+  let t = dt;
+  feedPress();
+  while (t > 0 && p.ms > 0) {
+    const used = Math.min(t, p.ms);
+    p.ms -= used; t -= used;
+    if (p.ms <= 0) { p.ms = 0; S.parts += CFG.partsPerCraft; feedPress(); }
+  }
+  // Silicon refinery
+  const rf = S.refine;
+  let rt = dt;
+  if (rf.ms <= 0 && rf.q > 0) { rf.q--; rf.ms = CFG.refineMs; }
+  while (rt > 0 && rf.ms > 0) {
+    const used = Math.min(rt, rf.ms);
+    rf.ms -= used; rt -= used;
+    if (rf.ms <= 0) { rf.ms = 0; S.silicon++; if (rf.q > 0) { rf.q--; rf.ms = CFG.refineMs; } }
+  }
+  // Biosphere makes oxygen
+  if (o2Rate() > 0) S.oxygen = Math.min(cap("oxygen"), S.oxygen + o2Rate() * dt / 1000);
+  // Pump room, electrolysis, electronics
+  if (upl("autosplit") && jobLoad(S.elec) === 0 && S.clean >= CFG.elecWater && S.hydrogen + CFG.elecH <= cap("hydrogen")) { S.clean -= CFG.elecWater; S.elec.q++; }
+  flowStep(dt);
+  const G = grid();
+  batteryStep(G, dt);
+  if (S.pump && G.pump) S.dirty = Math.min(cap("dirty"), S.dirty + CFG.pumpRate * pumpMult() * dt / 1000);
+  runFilter(dt);
+  if (G.elec) runJob(S.elec, dt, elecMs(), () => {
+    S.hydrogen = Math.min(cap("hydrogen"), S.hydrogen + CFG.elecH);
+    S.oxygen = Math.min(cap("oxygen"), S.oxygen + CFG.elecO);
+  });
+  if (G.lab) runJob(S.lab, dt, labMs(), () => { S.circuits++; });
+  if (FLOW.smelt) runJob(S.jSmelt, dt, CFG.smeltMs, () => { S.alloy = Math.min(cap("alloy"), S.alloy + 1); });
+  if (FLOW.glass) runJob(S.jGlass, dt, CFG.glassMs, () => { S.glass = Math.min(cap("glass"), S.glass + 1); });
+  if (FLOW.cryoCool && G.cryo) runJob(S.jCryo, dt, CFG.cryoMs, () => { S.cryo = Math.min(cap("cryo"), S.cryo + 1); });
+  if (S.mega.st === 1 && G.mega) { S.mega.ms += dt; if (S.mega.ms >= CFG.megaMs) { S.mega.ms = CFG.megaMs; S.mega.st = 2; } }
+  if (G.comp) S.nitrogen = Math.min(cap("nitrogen"), S.nitrogen + CFG.compRate * dt / 1000);
+  if (G.ammo) runJob(S.ammo, dt, CFG.ammoMs, () => { S.ammonia = Math.min(cap("ammonia"), S.ammonia + CFG.ammoOut); });
+  if (G.synth) {                               // fuel synthesizer runs on its own
+    S.synth.ms += dt;
+    while (S.synth.ms >= CFG.synthMs && S.hydrogen >= CFG.synthH && S.fuel < cap("fuel")) {
+      S.synth.ms -= CFG.synthMs; S.hydrogen -= CFG.synthH; S.fuel++;
+    }
+    if (S.synth.ms > CFG.synthMs) S.synth.ms = CFG.synthMs;
+  }
+  // Bot factory build
+  if (S.fab.ms > 0) { S.fab.ms -= dt; if (S.fab.ms <= 0) { S.fab.ms = 0; S.bots++; } }
+  // Bots collect (slowed if CPU is short)
+  const speed = botSpeed();
+  TASKS.forEach(t => {
+    if (!S.assign[t.id]) return;
+    if (!t.avail()) { S.assign[t.id] = 0; S.prog[t.id] = 0; return; }     // area finished: the bot goes back to the pool
+    S.prog[t.id] += dt * speed * botMult();
+    while (S.prog[t.id] >= t.ms) {
+      if (!t.act()) { S.prog[t.id] = t.ms; break; }
+      S.prog[t.id] -= t.ms;
+    }
+  });
+  // Unlock latches
+  if (power() >= CFG.serverUnlockGW) S.serverOpen = true;
+  if (cpu().ghz >= 1) S.botOpen = true;
+  if (assigned() >= 2) S.sandOpen = true;
+  if (S.sand >= 1) S.refOpen = true;
+  if (S.silicon >= 1) S.bioOpen = true;
+  if (S.dome) S.pumpOpen = true;
+  if (S.clean >= 1) S.elecOpen = true;
+  if (S.silicon >= 5) S.cuOpen = true;
+  if (S.copper >= 1) S.labOpen = true;
+  if (S.assign.yard) S.hangarOpen = true;
+  if (S.cuOpen) S.solarOpen = true;
+  if (S.hydrogen >= CFG.synthH) S.synthOpen = true;
+  if (S.circuits >= 1) S.compOpen = true;
+  if (S.nitrogen >= 1) S.ammoOpen = true;
+  if (S.gens.every(g => g.on)) S.furnOpen = true;
+  if (S.furn.some(f => f.on)) S.coolOpen = true;
+  if (S.heatSeen) { S.smeltOpen = true; S.glassOpen = true; }
+  if (S.coolSeen) { S.cellOpen = true; S.cryoOpen = true; }
+  if (S.cells.some(c => c.on)) S.battOpen = true;
+  if (S.ammonia >= 10) S.agenOpen = true;
+  if (S.alloy >= 1 && S.glass >= 1) S.megaOpen = true;
+  render();
+}
+setInterval(() => {
+  const now = performance.now();
+  const dt = Math.min(now - last, 1000);
+  last = now;
+  if (document.hidden) return;                   // the game only runs while the tab is visible
+  tick(dt);
+}, 100);
+
+/* ===== Render ===== */
+const manual = new Set();                      // rooms you have clicked open again
+function setBay(id, state) {
+  const st = state.split(" "), open = st.includes("cleared") && manual.has(id);
+  $(id).className = "bay " + st.filter(x => x !== "cleared" || !open).join(" ") + (open ? " expanded" : "");
+}
+document.querySelectorAll(".bay > h2").forEach(h => h.addEventListener("click", () => {
+  const b = h.parentElement;
+  if (b.classList.contains("cleared")) manual.add(b.id); else if (b.classList.contains("expanded")) manual.delete(b.id);
+  render();
+}));
+const shown = (list, i) => !list[i].after || list[i].after();
+
+function render() {
+  const g1 = S.gens[0].on, C = cpu();
+
+  // Top bar
+  RES.forEach(k => {
+    const max = S.lv[k] >= MAX_LV, pr = max ? null : storePrice(k), full = S[k] >= cap(k), dis = max || !canPay(pr);
+    const txt = fmt(S[k]) + "/" + fmt(cap(k));
+    document.querySelectorAll('[data-val="' + k + '"]').forEach(e => { e.textContent = txt; e.classList.toggle("full", full); });
+    document.querySelectorAll('[data-upcost="' + k + '"]').forEach(e => { e.innerHTML = max ? "MAX" : costHTML(pr); });
+    document.querySelectorAll('[data-up="' + k + '"]').forEach(e => { e.disabled = dis; e.classList.toggle("miss", dis && !max); });
+  });
+  $("upBtn").hidden = !S.machineOpen;
+  $("powerRes").hidden = !g1;
+  $("powerVal").textContent = +C.drawn.toFixed(2) + "/" + +power().toFixed(2) + " GW";
+  $("cpuRes").hidden = !S.serverOpen;
+  $("cpuVal").textContent = S.bots + "/" + +C.ghz.toFixed(1) + " GHz";
+  $("cpuVal").classList.toggle("full", S.bots > C.ghz);
+
+  // Scrapyard + fuel depot bot rows
+  const sFull = S.scrap >= cap("scrap"), fFull = S.fuel >= cap("fuel");
+  $("scrapBtn").classList.toggle("blocked", sFull);
+  $("scrapBtn").querySelector(".txt").textContent = sFull ? "Storage full. Upgrade it or spend scrap" : "Hold to collect scrap";
+  $("fuelBtn").classList.toggle("blocked", fFull);
+  $("fuelBtn").querySelector(".txt").textContent = fFull ? "Storage full. Add fuel to a generator" : "Hold to collect fuel rod";
+  const speed = botSpeed(), free = S.bots - assigned();
+  TASKS.forEach(t => {
+    const n = S.assign[t.id];
+    $("botrow-" + t.id).hidden = S.bots < 1 || !t.avail();
+    $("bt-" + t.id).textContent = n
+      ? (speed === 0 ? "Bot assigned (OFFLINE, no CPU)"
+        : t.rate ? "Bot working (+" + (speed * botMult() / (t.ms / 1000)).toFixed(2) + "/s" + (speed < 1 ? ", CPU short" : "") + ")"
+        : "Bot running this machine" + (speed < 1 ? " (CPU short)" : ""))
+      : (free > 0 ? free + " bot" + (free > 1 ? "s" : "") + " free" : "No free bots");
+    $("bp-" + t.id).disabled = free < 1 || n >= 1;
+    $("bm-" + t.id).disabled = n < 1;
+  });
+
+  // Power plant
+  $("s2locked").hidden = S.powerUnlocked;
+  $("s2open").hidden = !S.powerUnlocked;
+  $("unlockPower").disabled = S.scrap < CFG.unlockPowerCost;
+  $("gens").hidden = S.mega.st === 2;
+  $("megaLine").hidden = S.mega.st !== 2;
+  $("megaStat").textContent = "producing " + +gensGW().toFixed(1) + " GW, fuelled automatically";
+  setBay("s2", !S.powerUnlocked ? "sealed" : (S.gens.every(g => g.on) && (upl("autofuel") || S.mega.st === 2)) ? "done cleared auto" : S.gens.every((g, i) => g.on || !shown(GENS, i)) ? "done" : "open");
+  GENS.forEach((g, i) => {
+    const st = S.gens[i];
+    $("gu" + i).hidden = !shown(GENS, i);
+    $("rep" + i).hidden = st.on;
+    $("rep" + i).disabled = !canPay(g.cost);
+    $("fuel" + i).hidden = !st.on;
+    $("fuel" + i).disabled = S.fuel < 1 || st.fuel >= rodQ();
+    $("bb" + i).hidden = !st.on;
+    const burning = st.burn > 0;
+    $("bf" + i).style.width = burning ? ((1 - st.burn / burnMs()) * 100) + "%" : "0%";
+    const q = " (" + st.fuel + "/" + rodQ() + " rods waiting)";
+    const label = $("gs" + i);
+    label.textContent = !st.on ? "Broken"
+      : burning ? "Burning, " + Math.ceil(st.burn / 1000) + "s left" + (st.fuel > 0 ? q : "")
+      : "Repaired. Needs fuel.";
+    label.className = st.on ? "status-ok" : "status-broken";
+  });
+
+  // Fuel depot
+  $("s3locked").hidden = g1;
+  $("s3open").hidden = !g1;
+  setBay("s3", !g1 ? "sealed" : S.assign.fuel ? "done cleared auto" : "open");
+
+  // Machine room
+  const p = S.press, pFull = S.parts + pressLoad() >= cap("parts");
+  $("s4locked").hidden = S.machineOpen;
+  $("s4open").hidden = !S.machineOpen;
+  setBay("s4", !S.machineOpen ? "sealed" : S.assign.press ? "done cleared auto" : "open");
+  $("makePart").disabled = S.scrap < CFG.partScrapCost || pFull;
+  $("pressBar").style.width = p.ms > 0 ? ((1 - p.ms / partMs()) * 100) + "%" : "0%";
+  $("pressStatus").textContent = p.ms > 0 ? "Pressing, " + Math.ceil(p.ms / 1000) + "s left" + (p.q > 0 ? " (" + p.q + " waiting)" : "")
+    : pFull ? "Parts storage full" : "Idle";
+
+  // Server farm
+  $("s5locked").hidden = S.serverOpen;
+  $("s5open").hidden = !S.serverOpen;
+  setBay("s5", !S.serverOpen ? "sealed" : S.servers.every(x => x.on) ? "done cleared" : S.servers.every((x, i) => x.on || !shown(SERVERS, i)) ? "done" : "open");
+  let rank = 0;
+  SERVERS.forEach((s, i) => {
+    const on = S.servers[i].on, powered = on && rank < C.n;
+    if (on) rank++;
+    $("su" + i).hidden = !shown(SERVERS, i);
+    $("srep" + i).hidden = on;
+    $("srep" + i).disabled = !canPay(s.cost);
+    $("ss" + i).textContent = !on ? "Broken" : powered ? "Online, " + perGHz() + " GHz" : "Repaired. Needs " + CFG.serverGW + " GW";
+    $("ss" + i).className = !on ? "status-broken" : powered ? "status-ok" : "status-warn";
+  });
+
+  // Bot factory
+  $("s6locked").hidden = S.botOpen;
+  $("s6open").hidden = !S.botOpen;
+  setBay("s6", !S.botOpen ? "sealed" : S.bots >= maxBots() ? "done cleared" : "open");
+  $("buildBot").disabled = !canBuildBot();
+  $("botBar").style.width = S.fab.ms > 0 ? ((1 - S.fab.ms / CFG.botMs) * 100) + "%" : "0%";
+  const needCpu = S.fab.ms <= 0 && botsAll() < maxBots() && C.ghz < (botsAll() + 1) * CFG.botGHz;
+  $("botStatus").textContent = S.fab.ms > 0 ? "Building, " + Math.ceil(S.fab.ms / 1000) + "s left"
+    : S.bots >= maxBots() ? "Bots built: " + S.bots + "/" + maxBots()
+    : "Bots built: " + S.bots + "/" + maxBots() + (needCpu ? ". Needs " + CFG.botGHz + " GHz free" : "");
+
+  // Upgrades panel
+  UPGRADES.forEach(u => {
+    const lv = upl(u.id), maxed = lv >= u.max;
+    $("uu-" + u.id).hidden = !u.show();
+    $("ul-" + u.id).textContent = "(" + lv + "/" + u.max + ")";
+    $("ub-" + u.id).innerHTML = maxed ? "Done" : "Buy (" + costHTML(upPrice(u)) + ")";
+    $("ub-" + u.id).disabled = maxed || !canPay(upPrice(u));
+  });
+
+  // Dust flats
+  $("s7locked").hidden = S.sandOpen;
+  $("s7open").hidden = !S.sandOpen;
+  setBay("s7", !S.sandOpen ? "sealed" : S.assign.sand ? "done cleared auto" : "open");
+  const snFull = S.sand >= cap("sand");
+  $("sandBtn").classList.toggle("blocked", snFull);
+  $("sandBtn").querySelector(".txt").textContent = snFull ? "Storage full. Upgrade it or refine some" : "Hold to collect sand";
+
+  // Silicon refinery
+  const rf = S.refine, rFull = S.silicon + rf.q + (rf.ms > 0 ? 1 : 0) >= cap("silicon");
+  $("s8locked").hidden = S.refOpen;
+  $("s8open").hidden = !S.refOpen;
+  setBay("s8", !S.refOpen ? "sealed" : S.assign.refine ? "done cleared auto" : "open");
+  $("makeSi").disabled = S.sand < CFG.refineSand || rFull;
+  $("refBar").style.width = rf.ms > 0 ? Math.max(0, (1 - rf.ms / CFG.refineMs) * 100) + "%" : "0%";
+  $("refStatus").textContent = rf.ms > 0 ? "Refining, " + Math.ceil(rf.ms / 1000) + "s left" + (rf.q > 0 ? " (" + rf.q + " waiting)" : "")
+    : rFull ? "Silicon storage full" : "Idle";
+
+  // Biosphere
+  $("s9locked").hidden = S.bioOpen;
+  $("s9open").hidden = !S.bioOpen;
+  setBay("s9", !S.bioOpen ? "sealed" : (S.dome && S.planters >= CFG.planterMax) ? "done cleared" : "open");
+  $("repDome").hidden = S.dome;
+  $("repDome").disabled = !canPay(DOME_COST);
+  $("domeStatus").textContent = S.dome ? "Repaired" : "Cracked";
+  $("domeStatus").className = S.dome ? "status-ok" : "status-broken";
+  $("planterUnit").hidden = !S.dome;
+  $("buildPlanter").hidden = S.planters >= CFG.planterMax;
+  $("buildPlanter").disabled = !canPay(PLANTER_COST);
+  $("plStatus").textContent = S.planters + "/" + CFG.planterMax + " planted";
+  $("o2rate").textContent = "Oxygen: +" + o2Rate().toFixed(1) + "/s";
+
+  // Pump room
+  const f = S.filter;
+  $("s10locked").hidden = S.pumpOpen;
+  $("s10open").hidden = !S.pumpOpen;
+  setBay("s10", !S.pumpOpen ? "sealed" : (S.pump && f.on) ? "done cleared" : "open");
+  $("repPump").hidden = S.pump;
+  $("repPump").disabled = !canPay(PUMP_COST);
+  $("pumpStatus").textContent = !S.pump ? "Seized"
+    : !C.pump ? "No power (needs " + CFG.pumpGW + " GW)"
+    : "Pumping, +" + (CFG.pumpRate * pumpMult()).toFixed(1) + "/s" + (S.dirty >= cap("dirty") ? " (tank full)" : "");
+  $("pumpStatus").className = S.pump ? "status-ok" : "status-broken";
+  $("repFilter").hidden = f.on;
+  $("repFilter").disabled = !canPay(FILTER_COST);
+  $("filterStatus").textContent = !f.on ? "Clogged solid"
+    : f.clog ? "Clogged. Needs sand"
+    : f.active ? "Filtering, +" + (CFG.filterRate * filterMult()).toFixed(2) + "/s"
+    : S.clean >= cap("clean") ? "Clean tank full" : "Waiting for dirty water";
+  $("filterStatus").className = !f.on ? "status-broken" : f.clog ? "status-warn" : "status-ok";
+
+  // Electrolysis plant
+  const el = S.elec, elFull = S.hydrogen + CFG.elecH * (jobLoad(el) + 1) > cap("hydrogen");
+  $("s11locked").hidden = S.elecOpen;
+  $("s11open").hidden = !S.elecOpen;
+  setBay("s11", !S.elecOpen ? "sealed" : (S.assign.elec || upl("autosplit")) ? "done cleared auto" : "open");
+  $("splitWater").disabled = S.clean < CFG.elecWater || elFull;
+  $("elecBar").style.width = el.ms > 0 ? Math.max(0, (1 - el.ms / elecMs()) * 100) + "%" : "0%";
+  $("elecStatus").textContent = (jobLoad(el) > 0 && !C.elec) ? "Waiting for power (needs " + CFG.elecGW + " GW)" : el.ms > 0 ? "Splitting, " + Math.ceil(el.ms / 1000) + "s left" + (el.q > 0 ? " (" + el.q + " waiting)" : "")
+    : elFull ? "Hydrogen storage full" : "Idle";
+
+  // Cable ruins
+  $("s12locked").hidden = S.cuOpen;
+  $("s12open").hidden = !S.cuOpen;
+  setBay("s12", !S.cuOpen ? "sealed" : S.assign.copper ? "done cleared auto" : "open");
+  const cuFull = S.copper >= cap("copper");
+  $("cuBtn").classList.toggle("blocked", cuFull);
+  $("cuBtn").querySelector(".txt").textContent = cuFull ? "Storage full. Upgrade it or spend copper" : "Hold to strip copper";
+
+  // Electronics lab
+  const lb = S.lab, lbFull = S.circuits + jobLoad(lb) >= cap("circuits");
+  $("s13locked").hidden = S.labOpen;
+  $("s13open").hidden = !S.labOpen;
+  setBay("s13", !S.labOpen ? "sealed" : S.assign.lab ? "done cleared auto" : "open");
+  $("makeCircuit").disabled = !canPay(CIRCUIT_COST) || lbFull;
+  $("labBar").style.width = lb.ms > 0 ? Math.max(0, (1 - lb.ms / labMs()) * 100) + "%" : "0%";
+  $("labStatus").textContent = (jobLoad(lb) > 0 && !C.lab) ? "Waiting for power (needs " + CFG.labGW + " GW)" : lb.ms > 0 ? "Fusing, " + Math.ceil(lb.ms / 1000) + "s left" + (lb.q > 0 ? " (" + lb.q + " waiting)" : "")
+    : lbFull ? "Circuit storage full" : "Idle";
+
+  // Scrapyard, fuel depot and hangar close down once a bot runs them
+  setBay("s1", S.assign.yard ? "done cleared auto" : "open");
+  $("s14locked").hidden = S.hangarOpen;
+  $("s14open").hidden = !S.hangarOpen;
+  setBay("s14", !S.hangarOpen ? "sealed" : S.assign.hangar ? "done cleared auto" : "open");
+  $("hangarText").textContent = "Crushed vehicles and warped shelving, with plenty of scrap still in them.";
+  const hFull = S.scrap >= cap("scrap");
+  $("hangarBtn").classList.toggle("blocked", hFull);
+  $("hangarBtn").querySelector(".txt").textContent = hFull ? "Storage full. Upgrade it or spend scrap" : "Hold to collect scrap";
+
+  // Solar field
+  $("s15locked").hidden = S.solarOpen;
+  $("s15open").hidden = !S.solarOpen;
+  setBay("s15", !S.solarOpen ? "sealed" : S.solar.every(Boolean) ? "done cleared" : "open");
+  SOLAR.forEach((x, i) => {
+    $("prep" + i).hidden = S.solar[i];
+    $("prep" + i).disabled = !canPay(x.cost);
+    $("ps" + i).textContent = S.solar[i] ? "Online, no fuel needed" : "Cracked";
+    $("ps" + i).className = S.solar[i] ? "status-ok" : "status-broken";
+  });
+
+  // Fuel synthesizer
+  $("s16locked").hidden = S.synthOpen;
+  $("s16open").hidden = !S.synthOpen;
+  setBay("s16", !S.synthOpen ? "sealed" : S.synth.on ? "done cleared" : "open");
+  $("repSynth").hidden = S.synth.on;
+  $("repSynth").disabled = !canPay(SYNTH_COST);
+  $("synthStatus").textContent = !S.synth.on ? "Offline"
+    : S.hydrogen < CFG.synthH ? "Waiting for hydrogen"
+    : S.fuel >= cap("fuel") ? "Fuel storage full"
+    : !C.synth ? "No power (needs " + CFG.synthGW + " GW)" : "Making fuel";
+  $("synthStatus").className = !S.synth.on ? "status-broken" : "status-ok";
+
+  // Compressor hall
+  $("s17locked").hidden = S.compOpen;
+  $("s17open").hidden = !S.compOpen;
+  setBay("s17", !S.compOpen ? "sealed" : S.comp ? "done cleared" : "open");
+  $("repComp").hidden = S.comp;
+  $("repComp").disabled = !canPay(COMP_COST);
+  $("compStatus").textContent = !S.comp ? "Dead"
+    : S.nitrogen >= cap("nitrogen") ? "Nitrogen tank full"
+    : !C.comp ? "No power (needs " + CFG.compGW + " GW)" : "Compressing, +" + CFG.compRate.toFixed(1) + "/s";
+  $("compStatus").className = !S.comp ? "status-broken" : "status-ok";
+
+  // Ammonia plant
+  const am = S.ammo, amFull = S.ammonia + CFG.ammoOut * (jobLoad(am) + 1) > cap("ammonia");
+  $("s18locked").hidden = S.ammoOpen;
+  $("s18open").hidden = !S.ammoOpen;
+  setBay("s18", !S.ammoOpen ? "sealed" : S.assign.ammo ? "done cleared auto" : "open");
+  $("makeAmmo").disabled = !canPay(AMMO_COST) || amFull;
+  $("ammoBar").style.width = am.ms > 0 ? Math.max(0, (1 - am.ms / CFG.ammoMs) * 100) + "%" : "0%";
+  $("ammoStatus").textContent = (jobLoad(am) > 0 && !C.ammo) ? "Waiting for power (needs " + CFG.ammoGW + " GW)"
+    : am.ms > 0 ? "Reacting, " + Math.ceil(am.ms / 1000) + "s left" + (am.q > 0 ? " (" + am.q + " waiting)" : "")
+    : amFull ? "Ammonia storage full" : "Idle";
+
+  // Stockpile panel shows only what you have found
+  const seen = { scrap: true, fuel: g1 || S.fuel > 0, parts: S.machineOpen || S.parts > 0, sand: S.sandOpen || S.sand > 0,
+    silicon: S.refOpen || S.silicon > 0, oxygen: S.bioOpen || S.oxygen > 0, dirty: S.pumpOpen || S.dirty > 0, clean: S.pumpOpen || S.clean > 0,
+    hydrogen: S.elecOpen || S.hydrogen > 0, copper: S.cuOpen || S.copper > 0, circuits: S.labOpen || S.circuits > 0,
+    nitrogen: S.compOpen || S.nitrogen > 0, ammonia: S.ammoOpen || S.ammonia > 0,
+    alloy: S.smeltOpen || S.alloy > 0, glass: S.glassOpen || S.glass > 0, cryo: S.cryoOpen || S.cryo > 0 };
+  RES.forEach(k => { $("stk-" + k).hidden = !seen[k]; });
+  document.querySelectorAll(".cost").forEach(e => e.classList.toggle("miss", S[e.dataset.r] < +e.dataset.n));
+
+  // ----- Act 3 rooms -----
+  [[19, S.furnOpen], [20, S.coolOpen], [21, S.smeltOpen], [22, S.glassOpen], [23, S.cellOpen], [24, S.agenOpen], [25, S.battOpen], [26, S.cryoOpen], [27, S.megaOpen]]
+    .forEach(([n, o]) => { $("s" + n + "locked").hidden = o; $("s" + n + "open").hidden = !o; });
+  const allOn = arr => arr.every(o => o.on);
+  setBay("s19", !S.furnOpen ? "sealed" : allOn(S.furn) ? "done cleared auto" : "open");
+  setBay("s20", !S.coolOpen ? "sealed" : allOn(S.cool) ? "done cleared auto" : "open");
+  setBay("s21", !S.smeltOpen ? "sealed" : S.assign.smelter ? "done cleared auto" : "open");
+  setBay("s22", !S.glassOpen ? "sealed" : S.assign.glass ? "done cleared auto" : "open");
+  setBay("s23", !S.cellOpen ? "sealed" : allOn(S.cells) ? "done cleared auto" : "open");
+  setBay("s24", !S.agenOpen ? "sealed" : allOn(S.agens) ? "done cleared auto" : "open");
+  setBay("s25", !S.battOpen ? "sealed" : allOn(S.batt) ? "done cleared" : "open");
+  setBay("s26", !S.cryoOpen ? "sealed" : S.assign.cryo ? "done cleared auto" : "open");
+  setBay("s27", !S.megaOpen ? "sealed" : S.mega.st === 2 ? "done cleared" : "open");
+  const unitUI = (p, i, o, price, status, cls, toggleLabel) => {
+    const need = !o.on || !!o.broken, pr = o.broken ? BREAK_COST : price;
+    const rep = $(p + "r" + i), tog = $(p + "t" + i);
+    rep.hidden = !need; rep.innerHTML = "Repair (" + costHTML(pr) + ")"; rep.disabled = !canPay(pr);
+    tog.hidden = need || !toggleLabel; tog.textContent = toggleLabel || "";
+    $(p + "s" + i).textContent = status; $(p + "s" + i).className = cls;
+  };
+  const gasName = f => f.mode === "n" ? "ammonia" : "hydrogen";
+  S.furn.forEach((f, i) => unitUI("f", i, f, FURN_COST,
+    !f.on ? "Cold" : f.mode === "off" ? "Switched off" : f.run ? "Burning " + gasName(f) + ", " + (f.mode === "n" ? CFG.furnaceMWn : CFG.furnaceMWh) + " MW" : "Out of " + gasName(f),
+    !f.on ? "status-broken" : f.run || f.mode === "off" ? "status-ok" : "status-warn",
+    "Fuel: " + (f.mode === "h" ? "hydrogen" : f.mode === "n" ? "ammonia" : "off")));
+  S.cool.forEach((c, i) => unitUI("c", i, c, COOL_COST,
+    !c.on ? "Dead" : !c.enabled ? "Stopped" : c.run ? "Running, +" + CFG.coolOut + " coolant" : "Needs power and nitrogen",
+    !c.on ? "status-broken" : c.run || !c.enabled ? "status-ok" : "status-warn", c.enabled ? "Stop" : "Start"));
+  S.cells.forEach((c, i) => unitUI("k", i, c, CELL_COST,
+    !c.on ? "Dead" : c.broken ? stressText(c) : c.stress > 0 ? stressText(c) : c.run ? "Running, +" + CFG.cellGW + " GW" : !c.enabled ? "Stopped" : "Waiting for hydrogen and oxygen",
+    !c.on || c.broken ? "status-broken" : c.stress > 0 ? "status-warn" : "status-ok", c.enabled ? "Stop" : "Start"));
+  S.agens.forEach((a, i) => unitUI("a", i, a, AGEN_COST,
+    !a.on ? "Dead" : a.run ? "Burning ammonia, +" + CFG.agenGW + " GW" : !a.enabled ? "Stopped" : "Out of ammonia",
+    !a.on ? "status-broken" : a.run || !a.enabled ? "status-ok" : "status-warn", a.enabled ? "Stop" : "Start"));
+  S.batt.forEach((b, i) => unitUI("b", i, b, BATT_COST, !b.on ? "Dead" : "Online", !b.on ? "status-broken" : "status-ok", ""));
+  const heatUsed = (FLOW.smelt ? CFG.smeltMW : 0) + (FLOW.glass ? CFG.glassMW : 0);
+  const coolUsed = FLOW.cellsRun * CFG.cellCool + (FLOW.cryoCool ? CFG.cryoCool : 0);
+  const nb = S.batt.filter(b => b.on).length;
+  $("heatLine").textContent = "Heat: " + FLOW.heat + " MW made, " + heatUsed + " MW in use.";
+  $("coolLine").textContent = "Coolant: " + FLOW.coolant + " made, " + coolUsed + " in use.";
+  $("battLine").textContent = "Stored " + fmt(S.charge) + " of " + fmt(nb * CFG.battCap) + " GW-seconds. " +
+    (FLOW.charging > 0 ? "Charging at " + +FLOW.charging.toFixed(1) + " GW." : FLOW.discharge > 0 ? "Covering a shortfall of " + +FLOW.discharge.toFixed(1) + " GW." : "Idle.");
+  $("heatRes").hidden = !S.furnOpen; $("heatVal").textContent = "Heat " + heatUsed + "/" + FLOW.heat + " MW";
+  $("coolRes").hidden = !S.coolOpen; $("coolVal").textContent = "Coolant " + coolUsed + "/" + FLOW.coolant;
+  $("battRes").hidden = !nb; $("battVal").textContent = "Battery " + fmt(S.charge) + "/" + fmt(nb * CFG.battCap);
+  const jobUI = (p, job, res, cost, dur, flowOk, label, extra) => {
+    const busy = jobLoad(job) > 0, full = S[res] + jobLoad(job) >= cap(res);
+    $(p + "Fix").hidden = !job.broken; $(p + "Fix").disabled = !canPay(BREAK_COST);
+    $(p + "Btn").disabled = job.broken || full || !canPay(cost); $(p + "Btn10").disabled = $(p + "Btn").disabled;
+    $(p + "Bar").style.width = job.ms > 0 ? Math.max(0, (1 - job.ms / dur) * 100) + "%" : "0%";
+    $(p + "Status").textContent = job.broken ? stressText(job) : job.stress > 0 ? stressText(job)
+      : job.ms > 0 ? (flowOk ? label + ", " + Math.ceil(job.ms / 1000) + "s left" + (job.q > 0 ? " (" + job.q + " waiting)" : "") : "Waiting for " + extra)
+      : busy ? "Waiting for " + extra : full ? "Storage full" : "Idle";
+  };
+  jobUI("sm", S.jSmelt, "alloy", { scrap: CFG.smeltScrap, copper: CFG.smeltCopper }, CFG.smeltMs, FLOW.smelt, "Smelting", "heat");
+  jobUI("gl", S.jGlass, "glass", { sand: CFG.glassSand }, CFG.glassMs, FLOW.glass, "Melting", "heat");
+  jobUI("cr", S.jCryo, "cryo", { nitrogen: CFG.cryoN }, CFG.cryoMs, FLOW.cryoCool && C.cryo, "Liquefying", "coolant and power");
+  const mg = S.mega, allG = S.gens.every(g => g.on);
+  $("megaGo").hidden = mg.st !== 0; $("megaGo").disabled = !allG || !canPay(MEGA_COST);
+  $("megaBar").style.width = mg.st ? (mg.ms / CFG.megaMs * 100) + "%" : "0%";
+  $("megaStatus").textContent = mg.st === 0 ? (allG ? "Ready to start" : "Repair every generator first")
+    : mg.st === 1 ? "Building, " + mmss(CFG.megaMs - mg.ms) + " left" + (C.mega ? "" : ". Needs " + CFG.megaGW + " GW") : "Complete. Every generator now runs as one.";
+
+  // Act banners and the goal strip
+  [[1, true, "Act 1: Salvage", "Learn to hold, spend and wait. Get the lights on."],
+   [2, S.sandOpen, "Act 2: Foundations", "Chain your machines into something bigger."],
+   [3, S.furnOpen, "Act 3: Power Overhaul", "Heat and cold matter now. Keep them in balance."]]
+    .forEach(([n, on, t, sub]) => { if (on && !S.acts[n]) { S.acts[n] = true; banner(t, sub); } });
+  $("goal").innerHTML = "<b>Next:</b> " + GOALS.find(g => g[0]())[1];
+
+  // Story notes appear when a room opens, and stay until you click them away
+  const OPEN = { s1: true, s2: S.powerUnlocked, s3: g1, s4: S.machineOpen, s5: S.serverOpen, s6: S.botOpen, s7: S.sandOpen, s8: S.refOpen,
+    s9: S.bioOpen, s10: S.pumpOpen, s11: S.elecOpen, s12: S.cuOpen, s13: S.labOpen, s14: S.hangarOpen, s15: S.solarOpen,
+    s16: S.synthOpen, s17: S.compOpen, s18: S.ammoOpen, s5b: S.botOpen,
+    s19: S.furnOpen, s20: S.coolOpen, s21: S.smeltOpen, s22: S.glassOpen, s23: S.cellOpen, s24: S.agenOpen, s25: S.battOpen, s26: S.cryoOpen, s27: S.megaOpen };
+  Object.keys(STORY).forEach(id => { $("story-" + id).hidden = !OPEN[id] || !!S.read[id]; });
+
+  // Collapsed room titles say what the room is producing
+  const num = n => +n.toFixed(2), bm = speed * botMult();
+  const auto = (n, unit) => "auto - " + num(n) + " " + unit;
+  const TAG = {
+    s1: auto(bm / (CFG.botScrapMs / 1000), "scrap/s"), s14: auto(bm / (CFG.botScrapMs / 1000), "scrap/s"),
+    s3: auto(bm / (CFG.botFuelMs / 1000), "fuel/s"), s7: auto(bm / (CFG.botSandMs / 1000), "sand/s"),
+    s12: auto(bm / (CFG.botCopperMs / 1000), "copper/s"), s4: auto(1000 / partMs(), "parts/s"),
+    s8: auto(1000 / CFG.refineMs, "silicon/s"), s11: auto(CFG.elecH * 1000 / elecMs(), "hydrogen/s"),
+    s13: auto(1000 / labMs(), "circuits/s"), s18: auto(CFG.ammoOut * 1000 / CFG.ammoMs, "ammonia/s"),
+    s2: "auto - " + num(power()) + " GW", s5: "cleared - " + num(C.ghz) + " GHz", s6: "cleared",
+    s9: "cleared - " + num(o2Rate()) + " oxygen/s", s10: auto(CFG.filterRate * filterMult(), "clean water/s"),
+    s15: "cleared - " + num(S.solar.filter(Boolean).length * CFG.solarGW) + " GW",
+    s16: auto(1000 / CFG.synthMs, "fuel/s"), s17: auto(CFG.compRate, "nitrogen/s"),
+    s19: auto(FLOW.heat, "MW heat"), s20: auto(FLOW.coolant, "coolant"), s21: auto(1000 / CFG.smeltMs, "alloy/s"), s22: auto(1000 / CFG.glassMs, "glass/s"),
+    s23: auto(FLOW.cellsGW, "GW"), s24: auto(FLOW.ammoGW, "GW"), s25: "cleared - " + fmt(S.charge) + " GW-s stored", s26: auto(1000 / CFG.cryoMs, "cryo/s"), s27: "cleared - merged"
+  };
+  Object.keys(TAG).forEach(id => { $(id).dataset.tag = TAG[id]; });
+
+  // Red flag on any room that is struggling, so a closed room can still get your attention
+  const off = id => !!S.assign[id] && speed === 0;
+  const W = {
+    s1: off("yard"), s14: off("hangar"), s3: off("fuel"), s7: off("sand"), s12: off("copper"), s4: off("press"), s8: off("refine"),
+    s11: off("elec") || (jobLoad(S.elec) > 0 && !C.elec),
+    s13: off("lab") || (jobLoad(S.lab) > 0 && !C.lab),
+    s18: off("ammo") || (jobLoad(S.ammo) > 0 && !C.ammo),
+    s2: !!upl("autofuel") && S.fuel < 1 && S.gens.some(x => x.on && x.burn <= 0 && x.fuel < 1),
+    s5: S.servers.some(x => x.on) && C.n < S.servers.filter(x => x.on).length,
+    s10: (S.pump && !C.pump) || S.filter.clog,
+    s16: S.synth.on && S.hydrogen >= CFG.synthH && S.fuel < cap("fuel") && !C.synth,
+    s17: S.comp && S.nitrogen < cap("nitrogen") && !C.comp,
+    s19: S.furn.some(f => f.on && f.mode !== "off" && !f.run),
+    s20: S.cool.some(c => c.on && c.enabled && !c.run),
+    s21: off("smelter") || S.jSmelt.stress > 0 || S.jSmelt.broken,
+    s22: off("glass") || S.jGlass.stress > 0 || S.jGlass.broken,
+    s23: S.cells.some(c => c.stress > 0 || c.broken),
+    s24: S.agens.some(a => a.on && a.enabled && !a.run),
+    s26: off("cryo") || S.jCryo.stress > 0 || S.jCryo.broken
+  };
+  Object.keys(W).forEach(id => $(id).classList.toggle("warn", !!W[id]));
+
+  save();
+}
+render();
+</script>
+</body>
+</html>
